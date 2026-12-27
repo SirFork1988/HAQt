@@ -1,6 +1,6 @@
 # HAQt
 
-**Home Assistant, without a browser getting in the way.**
+**Your dashboards. Your devices. A lightweight native client.**
 
 HAQt is an unofficial, native Qt Widgets desktop client for Home Assistant,
 with an optional Music Assistant station in the same process. It uses the
@@ -13,7 +13,13 @@ The Home Assistant and Music Assistant web/mobile interfaces stay untouched.
 
 ## Why HAQt?
 
-- A native, resizable desktop console with an LCARS-inspired visual style.
+HAQt adapts to your existing setup rather than requiring you to redesign your
+home around a predefined dashboard. It discovers the dashboards you can access,
+translates their supported controls into native widgets, and keeps your
+automations, integrations and media services on the original servers.
+
+- A native, resizable interface built around your dashboard's views, cards,
+  entities, labels and actions, with no required dashboard theme.
 - One process can host Home Assistant and Music Assistant; media playback
   and lighting automation remain on their respective servers.
 - Large buttons, native sliders, adaptive layout and scrolling for narrow
@@ -71,6 +77,21 @@ haqt --size 400x1280
 Actual monitor assignment, touchscreen calibration and OS scaling are handled
 by the desktop compositor rather than the browser.
 
+## How HAQt adapts
+
+| Your existing setup | Native client behavior |
+| --- | --- |
+| Multiple dashboards and views | Discovers accessible dashboards, preserves supported view and card ordering, and makes each view navigable. |
+| Different device types | Chooses controls based on entity domain, state, and supported capabilities. |
+| Desktop, tablet and narrow touchscreen | Resizes and reflows native controls with touch-sized targets and scrolling where needed. |
+| Custom cards | Inspects explicitly chosen local resources, proposes mappings, and lets users review supported actions. |
+| Music Assistant (optional) | Adds a music station within the same application without requiring a second browser process. |
+
+The current alpha uses its own built-in native styling. It maps supported
+dashboard structure and behavior, not arbitrary CSS or exact browser-rendered
+appearance. Future adapters can extend coverage without replacing the user's
+server configuration.
+
 ## Dashboard compatibility
 
 HAQt preserves supported card semantics, order and explicit actions, not the
@@ -110,6 +131,24 @@ and radio; select a player, manage its queue, playback, volume, shuffle and
 repeat, and use available AI Radio controls. The MA server remains responsible
 for playback. Advanced or unsupported provider administration stays in the
 original web UI. See [the optional module's documentation](music_native/README.md).
+
+## Roadmap: private Android apps
+
+The planned HAQt APK Builder will export a reviewed, versioned dashboard model
+to a native Android interface, optionally including Music Assistant. The goal
+is for each user to build and sign an APK locally for their own setup, with
+phone-friendly navigation and controls rather than a desktop window squeezed
+onto a small screen.
+
+- Export supported views, entity mappings, supported actions and user-approved
+  adapters; report anything that cannot be converted safely.
+- Keep Home Assistant and optional Music Assistant sign-in on the device;
+  never embed passwords, tokens or private signing keys in exported apps.
+- Check build prerequisites and provide a local signing and packaging workflow.
+- Keep generated APKs and personal dashboard exports private by default.
+
+Android packaging is in development and is not included in the current desktop
+alpha. The existing mobile web interfaces remain available.
 
 ## Development and tests
 
