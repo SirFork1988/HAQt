@@ -49,6 +49,10 @@ def validate_manifest(m):
         if a.get("kind") in ("default","none","toggle","details"):
             if set(a)!={"kind"}:raise ValueError("Unexpected action fields")
             return
+        if a.get('kind') in ('script-args','script-form','assist','web-page'):
+            from .assistant import verify
+            if not verify(a):raise ValueError('Unreviewable assistant action')
+            return
         if a.get('kind')=='script':
             if set(a)!={'kind','service','confirmation','review_id','enabled'} or not direct_script(a.get('service')) or a['confirmation'] is not True or type(a['enabled']) is not bool or digest({'kind':'script','service':a['service'],'confirmation':True})!=a['review_id']:raise ValueError('Unreviewable script action')
             return
@@ -67,6 +71,10 @@ def validate_manifest(m):
         nonlocal count;count+=1
         if depth>12 or count>2000:raise ValueError("Manifest too large")
         if not isinstance(c,dict) or c.get("type") not in CARD_TYPES:raise ValueError("Unsupported card")
+        if c['type']=='assistant-insights':
+            from .assistant import verify
+            if not verify(c):raise ValueError('Unreviewable assistant snapshot')
+            return
         allowed={"type","title","name","heading","entity","icon","show_name","show_state","show_icon","show_header_toggle","square","min","max","columns","tap_action","entities","features","conditions","card","cards","section_id"}
         if set(c)-allowed:raise ValueError("Unexpected card fields")
         if c['type']=='status' and (set(c)!={'type','name','entities'} or not isinstance(c['entities'],list) or not 1<=len(c['entities'])<=96):raise ValueError('Invalid status card')
@@ -226,7 +234,7 @@ def build_apk(manifest_path,template,out,keystore,alias,store_password,key_passw
             elif tools["gradle"]:gradle=[tools["gradle"]]
             else:raise BuildError("Runtime has no Gradle wrapper and Gradle is not installed")
             runner(gradle+["--no-daemon"]+([] if allow_downloads else ["--offline"])+[":app:assembleRelease",
-                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=7"],cwd=work,env=env)
+                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=8"],cwd=work,env=env)
             unsigned=work/"app"/"build"/"outputs"/"apk"/"release"/"app-release-unsigned.apk"
         else:raise BuildError("Unknown build method")
         if not unsigned.is_file() or unsigned.is_symlink():raise BuildError("Unsigned release APK was not produced")

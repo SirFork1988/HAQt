@@ -11,7 +11,7 @@ PACKAGE=re.compile(r'^[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*){1,8}$')
 SAFE_ICON=re.compile(r'^mdi:[a-z0-9-]{1,80}$')
 SENSITIVE=re.compile(r'(?i)(://|\b(?:bearer|password|api[_ -]?key|access[_ -]?token|secret)\b|eyJ[a-zA-Z0-9_-]{20,}\.)')
 # v1 baseline intentionally narrower than desktop. Runtime-specific compatibility must be explicit.
-CARD_TYPES=frozenset({'button','tile','entity','entities','sensor','gauge','glance','light','media-control','heading','grid','vertical-stack','horizontal-stack','conditional','thermostat','empty','notice','status'})
+CARD_TYPES=frozenset({'button','tile','entity','entities','sensor','gauge','glance','light','media-control','heading','grid','vertical-stack','horizontal-stack','conditional','thermostat','empty','notice','status','assistant-insights'})
 FEATURE_TYPES=frozenset({'light-brightness','light-color-temp','select-options','toggle','cover-open-close'})
 # Conservative service allowlist; no unrestricted script, shell, URL, automation, lock, alarm, or custom service.
 SERVICES=frozenset({'light.turn_on','light.turn_off','light.toggle','switch.turn_on','switch.turn_off','switch.toggle',
@@ -97,6 +97,12 @@ class Translator:
         return {'type':'vertical-stack','cards':[notice,{'type':'entities','entities':rows}]}
     def action(self,a):
         if not isinstance(a,dict):return None
+        from .assistant import action_record
+        if (rich:=action_record(a)) is not None:
+            if rich['kind']=='web-page':return rich
+            aid=digest(rich);rich.update(review_id=aid,enabled=aid in self.approved);self.review.append(dict(rich))
+            if not rich['enabled']:self.issue('requires_action_review')
+            return rich
         kind=a.get("action","default")
         if kind in ("default","none"):return {"kind":kind}
         if kind in ("toggle","more-info"):return {"kind":"toggle" if kind=="toggle" else "details"}
@@ -190,6 +196,13 @@ class Translator:
             self.issue("unsupported_custom_card" if isinstance(kind,str) and kind.startswith("custom:") else "unsupported_card")
             if isinstance(kind,str) and kind.startswith('custom:'):return self.fallback(c,depth)
             return self.notice('This card is not supported by the native renderer.',c)
+        if kind=='assistant-insights':
+            from .assistant import insights_record
+            rich=insights_record(c)
+            if rich is None:self.issue('unsupported_assistant_mapping');return self.notice('Unsupported assistant snapshot mapping.',c)
+            aid=digest(rich);rich.update(review_id=aid,enabled=aid in self.approved);self.review.append(dict(rich));self.counts[kind]+=1
+            if not rich['enabled']:self.issue('requires_action_review')
+            return rich
         if kind=='status':
             rows=c.get('entities');clean=[status_row(x) for x in rows[:96]] if isinstance(rows,list) else []
             if not clean or any(x is None for x in clean):self.issue('unsupported_status_row');return self.notice('Unsupported status mapping.',c)
@@ -246,7 +259,7 @@ class Translator:
             out["cards"]=[x for x in (self.card(child,depth+1) for child in children) if x is not None]
         # Entity-bound cards never gain actions by guessing absent targets.
         elif kind not in ("heading","empty","entities","glance","notice") and "entity" not in out:
-            if kind=='button' and out.get('tap_action',{}).get('kind') in ('service','script','navigate'):pass
+            if kind=='button' and out.get('tap_action',{}).get('kind') in ('service','script','navigate','script-args','script-form','assist','web-page'):pass
             else:self.issue("missing_entity");return self.notice('No supported literal control target.',c)
         self.counts[kind]+=1
         return out

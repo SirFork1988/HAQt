@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
         "select.select_option","input_select.select_option","media_player.volume_set");
     private static final Set<String> TYPES = set(
         "button","tile","entity","entities","sensor","gauge","glance","light","media-control","heading","grid",
-        "vertical-stack","horizontal-stack","conditional","thermostat","empty","select","cover","notice","status");
+        "vertical-stack","horizontal-stack","conditional","thermostat","empty","select","cover","notice","status","assistant-insights");
     private static final String ASSET="haqt-dashboard.json";
     private static final int MAX_STATES=96;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -227,7 +227,7 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(poll);handler.post(poll);
     }
     @Override protected void onStop() {
-        active=false;handler.removeCallbacks(poll);closeMusicControl();handler.removeCallbacks(localRegistrationRetry);LocalPlaybackService.detach(localObserver);super.onStop();
+        if(assistantControls!=null)assistantControls.stop();active=false;handler.removeCallbacks(poll);closeMusicControl();handler.removeCallbacks(localRegistrationRetry);LocalPlaybackService.detach(localObserver);super.onStop();
     }
     @Override protected void onDestroy() {
         closeMusicControl();LocalPlaybackService.detach(localObserver);generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();browseWorker.shutdownNow();artWorker.shutdownNow();super.onDestroy();
@@ -673,10 +673,20 @@ public final class MainActivity extends Activity {
     private boolean currentReviewedScript(String service){
         if(showMusic||views.isEmpty()||view<0||view>=views.size())return false;return scriptPresent(views.get(view),service,0);
     }
+    private AssistantControls assistantControls;
+    private AssistantControls assistant(){if(assistantControls==null)assistantControls=new AssistantControls(this,commands,()->api,()->new HashMap<>(states),()->refresh(false));return assistantControls;}
+    private boolean assistantKind(String kind){return set("script-args","script-form","assist","web-page").contains(kind);}
+    private View insightsCard(JSONObject c){
+        LinearLayout p=surface();append(p,word(label(c.optString("name","Read-only insights"),100),16,text,true),0);
+        append(p,word("Analyze the current Home Assistant snapshot through your configured AI task. No direct device commands.",13,muted,false),4);
+        EditText q=new EditText(this);q.setHint("Your question about current device status");q.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});append(p,q,5);
+        for(String task:AssistantControls.TASKS){Button b=button(task,false,()->assistant().insights(c,task,q.getText().toString()));b.setEnabled(api!=null&&AssistantPolicy.approved(c));append(p,b,5);}
+        if(!AssistantPolicy.approved(c))append(p,word("Snapshot action requires review.",12,muted,false),5);return p;
+    }
     private View literalButton(JSONObject c){
         JSONObject a=c.optJSONObject("tap_action");String kind=a==null?"none":a.optString("kind");String n=label(c.optString("name","Dashboard control"),100);
-        boolean script="script".equals(kind),nav="navigate".equals(kind),enabled=script?reviewedScript(a)&&api!=null:nav?destination(a)!=null:validateLiteral(a)!=null&&api!=null;
-        Button run=button(n,false,()->{if(nav)navigateLiteral(a);else if(script){if(reviewedScript(a)&&currentReviewedScript(a.optString("service")))confirmNative(n,a.optString("service"),new JSONObject());}else literal(a);});run.setEnabled(enabled);
+        boolean rich=assistantKind(kind),script="script".equals(kind),nav="navigate".equals(kind),enabled=rich?assistant().enabled(a):script?reviewedScript(a)&&api!=null:nav?destination(a)!=null:validateLiteral(a)!=null&&api!=null;
+        Button run=button(n,false,()->{if(rich)assistant().launch(a,n);else if(nav)navigateLiteral(a);else if(script){if(reviewedScript(a)&&currentReviewedScript(a.optString("service")))confirmNative(n,a.optString("service"),new JSONObject());}else literal(a);});run.setEnabled(enabled);
         if(enabled)return run;
         LinearLayout p=surface();append(p,run,0);append(p,word(nav?"Navigation unavailable":api==null?"Connect to Home Assistant; action requires approval":"Action not reviewed or unavailable",12,muted,false),3);return p;
     }
@@ -688,6 +698,7 @@ public final class MainActivity extends Activity {
             case "empty":return null;
             case "notice":return compatibilityNotice(c);
             case "status":return statusCard(c);
+            case "assistant-insights":return insightsCard(c);
             case "heading":return word(label(c.optString("heading",c.optString("title","Section")),120),17,segmented()?accent:text,true);
             case "conditional":
                 JSONArray conditions=c.optJSONArray("conditions");JSONObject nested=c.optJSONObject("card");
@@ -715,7 +726,7 @@ public final class MainActivity extends Activity {
                 return HomeApi.entity(e)&&"media_player".equals(domain(e))?player(e,c):null;
             }
             default:
-                if("button".equals(kind)&&(!HomeApi.entity(e)||c.optJSONObject("tap_action")!=null&&set("script","navigate").contains(c.optJSONObject("tap_action").optString("kind"))))return literalButton(c);
+                if("button".equals(kind)&&(!HomeApi.entity(e)||c.optJSONObject("tap_action")!=null&&(set("script","navigate").contains(c.optJSONObject("tap_action").optString("kind"))||assistantKind(c.optJSONObject("tap_action").optString("kind")))))return literalButton(c);
                 if(!HomeApi.entity(e))return compatibilityNotice(c);
                 if("light".equals(domain(e))&&editableLight(c))return lightCard(c,e);
                 LinearLayout p=surface();
@@ -743,7 +754,11 @@ public final class MainActivity extends Activity {
         line.addView(names,new LinearLayout.LayoutParams(0,-2,1));
         JSONObject action=c.optJSONObject("tap_action");
         String kind=action==null?"default":action.optString("kind","none");
-        if("service".equals(kind)) {
+        if(assistantKind(kind)){
+            Button b=button("Options",false,()->assistant().launch(action,n));b.setEnabled(assistant().enabled(action));line.addView(b,new LinearLayout.LayoutParams(-2,-2));
+        } else if("input_datetime".equals(domain(e))&&("default".equals(kind)||"details".equals(kind))&&attrs(s).optBoolean("has_time",false)&&!attrs(s).optBoolean("has_date",false)){
+            Button b=button("Set time",false,()->chooseTime(e,n));b.setEnabled(available(s)&&api!=null);line.addView(b,new LinearLayout.LayoutParams(-2,-2));
+        } else if("service".equals(kind)) {
             boolean permitted=validateLiteral(action)!=null;
             Button run=button(permitted?"Run":"Not enabled",true,()->literal(action));
             run.setEnabled(permitted&&api!=null);
@@ -760,6 +775,12 @@ public final class MainActivity extends Activity {
             line.addView(control,new LinearLayout.LayoutParams(-2,-2));
         }
         return line;
+    }
+    private void chooseTime(String e,String name){
+        JSONObject s=states.get(e);if(!available(s)||!attrs(s).optBoolean("has_time",false)||attrs(s).optBoolean("has_date",false))return;
+        String value=s.optString("state","");if(!value.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?"))return;
+        String[] parts=value.split(":");int hour=Integer.parseInt(parts[0]),minute=Integer.parseInt(parts[1]);
+        new android.app.TimePickerDialog(this,(picker,h,m)->{String time=String.format(Locale.ROOT,"%02d:%02d:00",h,m);JSONObject input=entityPayload(e);put(input,"time",time);confirmNative(name+" to "+time,"input_datetime.set_datetime",input);},hour,minute,android.text.format.DateFormat.is24HourFormat(this)).show();
     }
     private static String display(JSONObject s) {
         if(s==null)return "—";
@@ -1181,6 +1202,10 @@ public final class MainActivity extends Activity {
         });
     }
     private boolean allowedInvocation(String service,JSONObject p) {
+        if("input_datetime.set_datetime".equals(service)){
+            if(p==null||p.length()!=2||showMusic||views.isEmpty())return false;String e=p.optString("entity_id"),time=p.optString("time");JSONObject state=states.get(e);Set<String> targets=new HashSet<>();entities(views.get(view).optJSONArray("cards"),targets,false,0);
+            return HomeApi.entity(e)&&e.startsWith("input_datetime.")&&targets.contains(e)&&available(state)&&attrs(state).optBoolean("has_time",false)&&!attrs(state).optBoolean("has_date",false)&&time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]:00");
+        }
         if(RokuCommandPolicy.managedService(service)){
             RokuAdapter roku=rokuView();if(roku==null)return false;
             JSONObject state=states.get(service.startsWith("remote.")?roku.remote:roku.player);
@@ -1932,6 +1957,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(assistantControls!=null&&assistantControls.permission(requestCode,grantResults))return;
         if(requestCode!=LOCAL_NOTIFICATION_PERMISSION)return;
         boolean wanted=pendingLocalEnable;pendingLocalEnable=false;
         if(wanted&&active&&musicApi!=null&&grantResults.length>0&&grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startLocalDevice();

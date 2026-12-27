@@ -118,3 +118,48 @@ A Roku remote can be added explicitly with `haqt-android export ... --roku-adapt
 The runtime allows the finite supported Roku key/power/volume commands for that target and only a source from the current reported source list. It does not invent unsupported volume sliders or arbitrary command arguments. A missing/unavailable endpoint remains indicated as such.
 
 The converter also recognizes literal declarative custom deck groups, section anchors and typed status rows. Unknown custom-card behavior is preserved as a visible compatibility notice, with safe read-only literal entity states when available. It never executes custom JavaScript, Jinja, raw CSS or arbitrary dynamic service data. An entity-less button with a reviewed exact named no-argument `script.example` can be enabled using its literal action review digest; the app validates the current view and asks before invoking it. Reserved bulk script services and guessed targets are excluded. Status lookups contain only bounded literal label maps, not executable expressions.
+
+### Reviewed AI Assistant controls (v8)
+
+The Android exporter supports time-only `input_datetime` controls, explicitly
+reviewed script arguments, typed forms and Assist pipeline buttons. Use the
+same inspect/export review-ID workflow above. No specific user's scripts or
+pipeline identifiers are shipped. A script needs to exist on your own server,
+and should validate its own arguments and permissions. For example:
+
+```json
+{"type":"button","name":"Preview example",
+ "tap_action":{"action":"perform-action","perform_action":"script.example",
+               "data":{"preview_only":true}}}
+```
+
+A locally authored form can use a `haqt-script-form` action with a defined
+service and bounded text, boolean or choice fields:
+
+```json
+{"type":"button","name":"Example options",
+ "tap_action":{"action":"haqt-script-form","service":"script.example",
+               "fields":[
+                 {"name":"question","kind":"text","label":"Question","required":true,"default":""},
+                 {"name":"preview_only","kind":"boolean","label":"Preview","required":false,"default":true}
+               ]}}
+```
+
+An explicit `assist` action needs an exact existing pipeline identifier and
+a boolean `start_listening`. Text Assist uses the selected HA pipeline;
+voice Assist requires a deliberate invocation and Android microphone
+permission, with a maximum 15-second foreground capture. Leaving the app stops
+capture. Response audio can be requested from the same trusted HA origin.
+No audio is captured for Music Assistant playback or at ordinary startup.
+
+A reviewed `assistant-insights` card can identify a single existing
+`ai_task.*` entity and an explicit bounded list of read-only entity labels
+and identifiers; executing an insight sends only that selected snapshot and
+requested question to the configured Home Assistant AI task. The server's
+AI provider and its privacy policy govern subsequent processing. No automatic
+snapshot submission, guessed target or arbitrary service payload is allowed.
+Recognized HA system routes open the configured server in the external browser;
+they do not transfer the app token.
+
+Test your own server-backed forms, scheduled times, microphone and output
+before relying on the development alpha for wake-up alarms or announcements.

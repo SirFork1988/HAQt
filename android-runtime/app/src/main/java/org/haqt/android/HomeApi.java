@@ -46,10 +46,22 @@ final class HomeApi {
         String[] s = service.split("\\.",2);
         request("POST","/api/services/"+s[0]+"/"+s[1],input,800000);
     }
-    private String request(String method,String path,JSONObject input,int limit) throws Exception {
+    JSONObject assistantResponse(String service,JSONObject input) throws Exception {
+        if(!entity(service)||!(service.startsWith("script.")||service.equals("ai_task.generate_data")))throw new IllegalArgumentException("Unsupported assistant service.");
+        String[] parts=service.split("\\.",2);
+        return new JSONObject(request("POST","/api/services/"+parts[0]+"/"+parts[1]+"?return_response",input,800000,90000));
+    }
+    byte[] assistantAudio(String raw) throws Exception {
+        URI base=URI.create(origin),u=base.resolve(raw);
+        if(!"https".equalsIgnoreCase(u.getScheme())||!base.getRawAuthority().equalsIgnoreCase(u.getRawAuthority())||u.getRawUserInfo()!=null||u.getFragment()!=null||u.getRawPath()==null||!u.getRawPath().startsWith("/api/tts_proxy/")||u.getRawPath().contains(".."))throw new IOException("Assist audio URL is not from the configured Home Assistant TTS endpoint.");
+        HttpsURLConnection c=(HttpsURLConnection)u.toURL().openConnection();try{c.setConnectTimeout(6500);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestProperty("Authorization","Bearer "+token);if(c.getResponseCode()!=200)throw new IOException("Assist audio unavailable.");String type=c.getContentType();if(type==null||!type.startsWith("audio/"))throw new IOException("Assist audio was not an audio response.");try(InputStream in=c.getInputStream()){return readBounded(in,5000000);}}finally{c.disconnect();}
+    }
+    AssistSocket openAssist() throws Exception {return new AssistSocket(origin,token);}
+    private String request(String method,String path,JSONObject input,int limit) throws Exception {return request(method,path,input,limit,8500);}
+    private String request(String method,String path,JSONObject input,int limit,int timeout) throws Exception {
         HttpsURLConnection c = (HttpsURLConnection)new URL(origin+path).openConnection();
         try {
-            c.setConnectTimeout(6500); c.setReadTimeout(8500);
+            c.setConnectTimeout(6500); c.setReadTimeout(timeout);
             c.setInstanceFollowRedirects(false); c.setUseCaches(false);
             c.setRequestMethod(method);
             c.setRequestProperty("Accept","application/json");

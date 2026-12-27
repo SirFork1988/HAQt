@@ -323,7 +323,7 @@ dashboard manifest, or signing key to GitHub.
 - The phone requests HTTPS server origins and per-device tokens during setup;
   tokens are encrypted with Android Keystore-backed storage and never baked
   into the build. The optional Sendspin variant additionally observes connectivity
-  state and uses an opt-in foreground media service/notification in v7; neither variant requires microphone access.
+  state and uses an opt-in foreground media service/notification in v7; music playback requires no microphone access. Optional reviewed voice Assist asks for microphone permission only when the user explicitly invokes it.
 - Unsupported cards, dynamic JavaScript, arbitrary service payloads and
   unreviewed inferred actions are omitted/reported. This early export does
   not produce an indistinguishable pixel-perfect desktop clone, or copy
@@ -487,3 +487,7 @@ The reviewed room-wide adapter optionally exposes Set Static Color with the same
 #### Optional native phone playback
 
 See [the Android builder guide](docs/android-builder.md) for the pinned official Sendspin SDK checkout, JDK 21, Gradle and Android SDK prerequisites. Use the optional `--method gradle --sendspin-source /path/to/source` path for this player; the Java-only direct path remains smaller and requires no Kotlin dependencies.
+
+### Reviewed AI Assistant controls (Android v8)
+
+Time-only schedule entities can be edited with a native time picker. A reviewed adapter can provide typed literal script arguments or a limited form, preview/execute confirmation, server responses, reviewed text and foreground voice Assist, read-only insight snapshots, and same-origin system links. Voice capture is opt-in, stops on leaving the app, and lasts at most 15 seconds per invocation. Actual supported pipelines and script fields are determined by the reviewed configuration; no instance-specific scripts or identifiers are included. Real-device voice/audio and action acceptance remain to be tested.

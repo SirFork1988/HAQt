@@ -28,6 +28,17 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Android 0.1.7-alpha-local (version code 8) — 2026-12-27
+
+### Added
+- Native time-only schedule inputs, reviewed assistant script controls with typed options, preview/execute confirmation and displayed server responses.
+- Explicitly reviewed text and voice Assist pipelines, bounded 15-second foreground microphone capture with Android permission, optional same-origin TTS response playback.
+- Reviewed read-only entity snapshot insights and same-origin Home Assistant system-page navigation. No arbitrary custom JavaScript or guessed service targets.
+- Public desktop, HAMC and Android screenshot gallery.
+
+### Verification
+- Synthetic policy/manifest tests and Android Java compilation; real microphone, TTS, alarm and service actions require user-device testing.
+
 ## Android 0.1.6-alpha-local (version code 7) — 2026-12-27
 
 ### Added
