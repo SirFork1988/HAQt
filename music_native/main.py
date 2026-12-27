@@ -261,7 +261,7 @@ class Main(QMainWindow):
         top=QHBoxLayout();self.top_row=top;title=label("MUSIC ASSISTANT","brand");top.addWidget(title)
         self.tagline=label("Native music controls","caps");top.addWidget(self.tagline);top.addStretch(1)
         self.status=label("Not connected","meta");top.addWidget(self.status)
-        self.signin=button("Connect / setup",self.retry_login);top.addWidget(self.signin);v.addLayout(top);v.addWidget(Separator());self.touch_nav=QComboBox();self.touch_nav.addItems(PAGES);self.touch_nav.hide();v.addWidget(self.touch_nav)
+        top.addWidget(button("HAMC",self.open_big_picture));self.signin=button("Connect / setup",self.retry_login);top.addWidget(self.signin);v.addLayout(top);v.addWidget(Separator());self.touch_nav=QComboBox();self.touch_nav.addItems(PAGES);self.touch_nav.hide();v.addWidget(self.touch_nav)
         split=QSplitter(Qt.Orientation.Horizontal);v.addWidget(split,1);self.split=split
         side=QFrame();self.side=side;side.setObjectName("side");sv=QVBoxLayout(side);sv.setContentsMargins(7,8,7,7);sv.addWidget(label("LIBRARY","caps"))
         self.nav=QListWidget();
@@ -793,7 +793,12 @@ class Main(QMainWindow):
         self.queue_prev.setEnabled(q and self.queue_offset>0);self.queue_next.setEnabled(q and self.queue_offset+QUEUE_PAGE<int(self.current_queue.get("items",0)))
         self.refresh.setEnabled(authed)
         self.sync_now_playing()
+    def open_big_picture(self):
+        from .big_picture import open_big_picture
+        return open_big_picture(self)
     def shutdown(self):
+        from .big_picture import close_big_picture
+        close_big_picture(self)
         if self._now_playing is not None:self._now_playing.close()
         for timer in (self.tick,self.poll,self.queue_timer,self.search_timer):timer.stop()
         if self.login:self.login.reject()

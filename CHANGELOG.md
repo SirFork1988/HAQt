@@ -4,12 +4,27 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 
 ## Unreleased — desktop
 
+### Added
+- HAMC (Home Assistant Media Center), a native fullscreen TV-style interface with a fixed independent navy/blue theme, shared Music Assistant session, large artwork, library, queue, player and playback controls, keyboard navigation, and Escape/Exit. No new server session or autoplay.
+
 ### Changed
 - Adaptive expanded Now Playing fits both wide and portrait displays; album art scales against both actual width and height.
 - Conventional desktop starts maximized (not fullscreen); explicit size and portrait starts stay windowed. Music station uses 75% logical styling without changing desktop DPI or other stations.
 
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
+
+## Android 0.1.5-alpha-local (version code 6) — 2026-12-27
+
+### Fixed
+- Match a uniquely available verified Sendspin identity even when an older unavailable public alias has the same protocol ID. Reject two live matches and suppress stale aliases, never redirect to another speaker.
+- Move library searches and collection loading onto independent bounded browse workers; do not wait on player/queue refresh before showing search results. Cache and generation-guard results.
+
+### Added
+- Artist detail pages with server-provided metadata, description, artwork, genre, album/track sections and mapped Spotify catalog browsing. Back restores the previous artist/search state.
+
+### Verification
+- Actual Music Assistant server confirmed a unique live private player alongside the stale alias and returned the expected artist details, albums and tracks. Android signed package and regression checks passed; real-device playback and perceived search latency still require acceptance.
 
 ## Android 0.1.4-alpha-local (version code 5) — 2026-12-27
 

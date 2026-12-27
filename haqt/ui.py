@@ -173,7 +173,9 @@ class Window(QMainWindow):
   self.tools_button=QToolButton();self.tools_button.setText('Tools & appearance');self.tools_button.setMinimumHeight(48);self.tools_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred);self.tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
   menu=QMenu(self.tools_button);menu.addAction('Appearance',self.appearance);menu.addAction('Diagnostics / Send Bug Report',self.bug_report);menu.addAction('Export Android dashboard',self.export_android);menu.addAction('Compatibility',self.compat);menu.addAction('Inspect custom',lambda:InspectorDialog(self).exec());menu.addAction('Open original web view',self.open_view)
   self.tools_button.setMenu(menu);self.tools_menu=menu;actions.addWidget(self.tools_button,1)
-  if music_server:actions.addWidget(button('Music Assistant',self.open_music,'amber'),1)
+  if music_server:
+   actions.addWidget(button('Music Assistant',self.open_music,'amber'),1)
+   actions.addWidget(button('HAMC',self.open_hamc,'amber'),1)
   layout.addLayout(actions);self.notice=label('','small');self.notice.hide();layout.addWidget(self.notice)
   self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.viewport().installEventFilter(self);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);QScroller.grabGesture(self.scroll.viewport(),QScroller.ScrollerGestureType.TouchGesture);layout.addWidget(self.scroll,1);layout.addWidget(Band())
   self.update_timer=QTimer(self);self.update_timer.setSingleShot(True);self.update_timer.timeout.connect(self.flush);self.reflow_timer=QTimer(self);self.reflow_timer.setSingleShot(True);self.reflow_timer.timeout.connect(self.reflow)
@@ -377,12 +379,25 @@ class Window(QMainWindow):
    if self.diag:
     self.diag.log_event('render',success=not failed,duration_ms=(time.monotonic()-started)*1000,columns=self.layout_columns,compatibility=aggregate_reports(self.client.configs),detail=not failed)
     if self.diag.verbose:self.diag.capture_layout(self,compatibility=aggregate_reports(self.client.configs),renderer={'renderer':'native-qt','columns':self.layout_columns})
- def open_music(self):
+ def ensure_music(self):
   if self.music is None:
    try:
     from music_native import create_embedded
     self.music=create_embedded(parent=self.centralWidget(),server=self.music_server);self.music.setStyleSheet(stylesheet(self.visual_theme,media=True));self.root_layout.insertWidget(self.root_layout.indexOf(self.scroll)+1,self.music,1)
-   except Exception:self.note('Optional Music Assistant package could not be loaded');return
+    self.music.hide()
+   except Exception:self.note('Optional Music Assistant package could not be loaded');return None
+  return self.music
+ def open_hamc(self):
+  panel=self.ensure_music()
+  if panel is not None:
+   from music_native.big_picture import open_big_picture
+   return open_big_picture(panel,parent=self)
+ def close_hamc(self):
+  if self.music is not None:
+   from music_native.big_picture import close_big_picture
+   close_big_picture(self.music)
+ def open_music(self):
+  if self.ensure_music() is None:return
   self.scroll.hide();self.music.show()
   self.notice.setText('Use the dashboard and view selectors to return to Home Assistant.');self.notice.show()
  def compat(self):

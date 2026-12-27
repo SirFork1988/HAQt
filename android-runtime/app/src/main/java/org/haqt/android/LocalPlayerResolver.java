@@ -2,6 +2,8 @@ package org.haqt.android;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /** Resolve the authenticated SDK identity to exactly one MA canonical player.
  * MA's protocol id is not always the player_id. Never match by visible name.
@@ -16,7 +18,8 @@ final class LocalPlayerResolver {
     }
     static Resolution resolve(JSONArray players,String sdkId){
         if(players==null||sdkId==null||sdkId.isEmpty())return new Resolution("",false);
-        String found="";boolean ready=false;
+        Set<String> matches=new LinkedHashSet<>();
+        Set<String> readyMatches=new LinkedHashSet<>();
         for(int i=0;i<Math.min(players.length(),500);i++){
             JSONObject p=players.optJSONObject(i);
             if(p==null)continue;
@@ -35,15 +38,20 @@ final class LocalPlayerResolver {
                 }
             }
             if(!matched&&!protocolMatch)continue;
-            // Never map a duplicate SDK identity to whichever speaker appears first.
-            if(!found.isEmpty()&&!found.equals(canonical))return new Resolution("",false);
-            found=canonical;
+            matches.add(canonical);
             // Direct-canonical compatibility when an older API lacks protocols.
             // On current servers require the actual Sendspin protocol to be online.
-            ready=p.optBoolean("enabled",true)&&p.optBoolean("available",false)
+            boolean ready=p.optBoolean("enabled",true)&&p.optBoolean("available",false)
                 &&(protocolMatch?protocolAvailable:!hasSendspin||sendspinAvailableForCanonical(protocols,canonical));
+            if(ready)readyMatches.add(canonical);
         }
-        return new Resolution(found,ready);
+        // The server may retain a disconnected legacy public row after the same
+        // cryptographic identity reconnects as a private mobile app player. An
+        // unavailable alias is not a competing live output. Still reject two
+        // distinct *available* matching outputs, and never accept name aliases.
+        if(readyMatches.size()==1)return new Resolution(readyMatches.iterator().next(),true);
+        if(readyMatches.size()>1)return new Resolution("",false);
+        return new Resolution(matches.size()==1?matches.iterator().next():"",false);
     }
     static boolean matches(JSONObject p,String sdkId){
         if(p==null||sdkId==null||sdkId.isEmpty())return false;

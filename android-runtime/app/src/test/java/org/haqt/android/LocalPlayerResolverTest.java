@@ -34,6 +34,27 @@ public class LocalPlayerResolverTest {
         assertTrue(LocalPlayerResolver.matches(rows.getJSONObject(0),"sdk"));
         assertTrue(LocalPlayerResolver.matches(rows.getJSONObject(1),"sdk"));
     }
+    @Test public void stalePublicAliasCannotBlockUniquelyAvailablePrivateIdentity() throws Exception{
+        JSONObject stale=row("legacy-public-record","sdk",false,false).put("private",false).put("hide_in_ui",false);
+        JSONObject active=row("sdk","sdk",true,true).put("private",true).put("hide_in_ui",true);
+        for(JSONArray rows:new JSONArray[]{new JSONArray().put(stale).put(active),new JSONArray().put(active).put(stale)}){
+            LocalPlayerResolver.Resolution result=LocalPlayerResolver.resolve(rows,"sdk");
+            assertEquals("sdk",result.canonicalId);assertTrue(result.ready);
+            // Both are exact aliases; the caller suppresses the unverified alias.
+            assertTrue(LocalPlayerResolver.matches(stale,"sdk"));assertTrue(LocalPlayerResolver.matches(active,"sdk"));
+        }
+        stale.put("available",true); // protocol still unavailable: must not compete.
+        assertTrue(LocalPlayerResolver.resolve(new JSONArray().put(stale).put(active),"sdk").ready);
+    }
+    @Test public void twoDistinctAvailableAliasesStayAmbiguous() throws Exception{
+        JSONObject one=row("other-canonical","sdk",true,true),two=row("sdk","sdk",true,true);
+        LocalPlayerResolver.Resolution r=LocalPlayerResolver.resolve(new JSONArray().put(one).put(two),"sdk");
+        assertEquals("",r.canonicalId);assertFalse(r.ready);
+    }
+    @Test public void allStaleAliasesAreNeverSelectable() throws Exception{
+        JSONObject one=row("old","sdk",false,false),two=row("sdk","sdk",false,false);
+        assertFalse(LocalPlayerResolver.resolve(new JSONArray().put(one).put(two),"sdk").ready);
+    }
     @Test public void mismatchedIdentityNeverAliasesRemoteSpeaker() throws Exception{
         JSONArray rows=new JSONArray().put(row("Bedroom","other",true,true));
         LocalPlayerResolver.Resolution r=LocalPlayerResolver.resolve(rows,"sdk");
