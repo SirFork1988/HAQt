@@ -61,7 +61,7 @@ def table(model):
     w=QTableView();w.setModel(model);w.setAlternatingRowColors(True);w.setShowGrid(False);QScroller.grabGesture(w.viewport(),QScroller.ScrollerGestureType.TouchGesture)
     w.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows);w.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     w.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers);w.verticalHeader().hide()
-    w.verticalHeader().setDefaultSectionSize(38);w.setIconSize(QSize(32,32))
+    w.verticalHeader().setDefaultSectionSize(29);w.setIconSize(QSize(24,24))
     w.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     w.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
     for c in range(1,model.columnCount()):w.setColumnWidth(c,125 if c==1 else 77)
@@ -86,59 +86,101 @@ class NowPlayingDialog(QDialog):
     def __init__(self,owner):
         super().__init__(owner)
         self.owner=owner;self.setWindowTitle("Now Playing");self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.setObjectName("nowPlaying");self.art_url=None;self.drag_players={}
-        outer=QVBoxLayout(self);outer.setContentsMargins(8,8,8,8)
-        self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        body=QWidget();self.scroll.setWidget(body);outer.addWidget(self.scroll,1)
-        layout=QVBoxLayout(body);layout.setContentsMargins(8,8,8,8);layout.setSpacing(8)
-        top=QHBoxLayout();top.addWidget(label("NOW PLAYING","caps"),1);close=button("Close",self.close);close.setAccessibleName("Close Now Playing");top.addWidget(close);layout.addLayout(top)
-        self.art=label("♪");self.art.setAlignment(Qt.AlignmentFlag.AlignCenter);self.art.setStyleSheet("font-size:44px;")
-        self.art.setAccessibleName("Expanded album artwork");layout.addWidget(self.art,0,Qt.AlignmentFlag.AlignHCenter)
+        self.setObjectName("nowPlaying");self.art_url=None;self.drag_players={};self._fit_ready=False;self._layout_mode=None
+        self.setStyleSheet("QDialog#nowPlaying QPushButton {padding:3px 7px;min-height:0px;} QDialog#nowPlaying QLabel#section {font-size:21px;} QDialog#nowPlaying QLabel#caps {font-size:12px;}")
+        self.setMinimumSize(230,220)
+        outer=QVBoxLayout(self);outer.setContentsMargins(10,8,10,8);outer.setSpacing(5)
+        top=QHBoxLayout();top.setContentsMargins(0,0,0,0);header=label("NOW PLAYING","caps");top.addWidget(header,1)
+        self.close_button=button("Close",self.close);self.close_button.setAccessibleName("Close Now Playing");self.close_button.setFixedHeight(30);top.addWidget(self.close_button);outer.addLayout(top)
+        self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);outer.addWidget(self.scroll,1)
+        self.body_widget=QWidget();self.scroll.setWidget(self.body_widget)
+        self.content_layout=QBoxLayout(QBoxLayout.Direction.TopToBottom,self.body_widget);self.content_layout.setContentsMargins(2,2,2,2);self.content_layout.setSpacing(10)
+        self.art=label("♪");self.art.setAlignment(Qt.AlignmentFlag.AlignCenter);self.art.setStyleSheet("font-size:44px;border:1px solid palette(mid);border-radius:10px;")
+        self.art.setAccessibleName("Expanded album artwork");self.content_layout.addWidget(self.art,0,Qt.AlignmentFlag.AlignCenter)
+        self.controls=QWidget();self.controls.setMinimumWidth(0)
+        self.controls_layout=layout=QVBoxLayout(self.controls);layout.setContentsMargins(0,0,0,0);layout.setSpacing(5)
+        self.content_layout.addWidget(self.controls,1,Qt.AlignmentFlag.AlignVCenter)
         self.title=label("Nothing playing","section");self.artist=label("Select a player","meta");self.output=label("","meta")
+        self.identity_text=["Nothing playing","Select a player",""]
         for w in (self.title,self.artist,self.output):
-            w.setAlignment(Qt.AlignmentFlag.AlignCenter);w.setWordWrap(True);w.setTextFormat(Qt.TextFormat.PlainText);w.setMinimumWidth(0);layout.addWidget(w)
-        seekrow=QHBoxLayout();self.elapsed=label("0:00","meta");seekrow.addWidget(self.elapsed)
+            w.setAlignment(Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter);w.setTextFormat(Qt.TextFormat.PlainText)
+            w.setMinimumWidth(0);w.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed);layout.addWidget(w)
+        seekrow=QHBoxLayout();seekrow.setSpacing(6);self.elapsed=label("0:00","meta");seekrow.addWidget(self.elapsed)
         self.seek=QSlider(Qt.Orientation.Horizontal);self.seek.setAccessibleName("Playback position");seekrow.addWidget(self.seek,1)
         self.total=label("—","meta");seekrow.addWidget(self.total);layout.addLayout(seekrow)
-        self.seek.sliderPressed.connect(lambda:self.drag_players.update(seek=owner.player_id))
-        self.seek.sliderMoved.connect(lambda n:self.elapsed.setText(time_fmt(n)))
+        self.seek.sliderPressed.connect(lambda:self.drag_players.update(seek=owner.player_id));self.seek.sliderMoved.connect(lambda n:self.elapsed.setText(time_fmt(n)))
         self.seek.sliderReleased.connect(lambda:self.apply_slider("seek",self.seek,"seek","position"))
-        transport=QGridLayout();self.buttons={}
-        for i,name in enumerate(("previous","pause","next","stop")):
+        self.transport=QGridLayout();self.transport.setSpacing(5);self.buttons={}
+        for name in ("previous","pause","next","stop"):
             control=button("",lambda _checked=False,n=name:getattr(owner,n).click(),name=="pause")
-            control.setMinimumHeight(44);self.buttons[name]=control;transport.addWidget(control,i//2,i%2)
-        layout.addLayout(transport)
-        layout.addWidget(label("PLAYBACK OPTIONS","caps"))
-        options=QGridLayout()
-        for i,name in enumerate(("shuffle","repeat","crossfade","autoplay","mute","lyrics")):
-            source=getattr(owner,name)
-            control=button("",lambda _checked=False,n=name:getattr(owner,n).click())
-            control.setCheckable(source.isCheckable());control.setMinimumHeight(42);self.buttons[name]=control
-            options.addWidget(control,i//2,i%2)
-        layout.addLayout(options)
-        volrow=QHBoxLayout();volrow.addWidget(label("Volume","caps"))
+            control.setMinimumWidth(0);control.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed);self.buttons[name]=control
+        layout.addLayout(self.transport)
+        self.options_label=label("PLAYBACK OPTIONS","caps");layout.addWidget(self.options_label)
+        self.options=QGridLayout();self.options.setSpacing(5)
+        for name in ("shuffle","repeat","crossfade","autoplay","mute","lyrics"):
+            source=getattr(owner,name);control=button("",lambda _checked=False,n=name:getattr(owner,n).click())
+            control.setCheckable(source.isCheckable());control.setMinimumWidth(0);control.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed);self.buttons[name]=control
+        layout.addLayout(self.options)
+        volrow=QHBoxLayout();volrow.setSpacing(6);volrow.addWidget(label("Volume","caps"))
         self.volume=QSlider(Qt.Orientation.Horizontal);self.volume.setRange(0,100);self.volume.setAccessibleName("Player volume");volrow.addWidget(self.volume,1)
         self.vol_num=label("—","meta");volrow.addWidget(self.vol_num);layout.addLayout(volrow)
-        self.volume.sliderPressed.connect(lambda:self.drag_players.update(volume=owner.player_id))
-        self.volume.sliderMoved.connect(lambda n:self.vol_num.setText(str(n)+"%"))
+        self.volume.sliderPressed.connect(lambda:self.drag_players.update(volume=owner.player_id));self.volume.sliderMoved.connect(lambda n:self.vol_num.setText(str(n)+"%"))
         self.volume.sliderReleased.connect(lambda:self.apply_slider("volume",self.volume,"volume_set","volume_level"))
-        layout.addStretch(1)
         screen=owner.screen();bounds=screen.availableGeometry() if screen else None
-        width=min(700,max(260,owner.width()-12),max(260,bounds.width()-16) if bounds else 700)
-        height=min(900,max(440,owner.height()-20),max(440,bounds.height()-32) if bounds else 900)
-        self.resize(width,height);self.setMaximumWidth(max(260,bounds.width()-12) if bounds else 700)
-        if bounds:self.setMaximumHeight(max(440,bounds.height()-24))
-        self.update_art_size()
+        max_width=max(230,bounds.width()-14) if bounds else 1100;max_height=max(220,bounds.height()-36) if bounds else 900
+        self.setMaximumSize(max_width,max_height)
+        # Initial size respects the host AND actual screen work area; no artificial
+        # 440px minimum for a short display. User resizing drives all future layout.
+        self.resize(min(1100,max(230,owner.width()-16),max_width),min(900,max(220,owner.height()-24),max_height))
+        self._fit_ready=True;self.fit_layout()
+    def fit_layout(self):
+        if not self._fit_ready:return
+        width=max(210,self.width()-24);height=max(160,self.height()-52)
+        landscape=width>=500 and width>=height*1.15
+        # Landscape reserves a usable control column; short windows deliberately
+        # trade some square artwork for the ability to keep every control visible.
+        cover=min(512,max(96,int(width*.43)),height-6) if landscape else min(512,width-4)
+        controls_width=width-cover-10 if landscape else width
+        compact=height<370
+        button_height=30 if compact else (37 if width<450 else 40)
+        columns=3 if controls_width>=340 else 2
+        transport_columns=4 if controls_width>=246 else 2
+        mode=(landscape,button_height,columns,transport_columns)
+        if mode!=self._layout_mode:
+            self._layout_mode=mode;self.content_layout.setDirection(QBoxLayout.Direction.LeftToRight if landscape else QBoxLayout.Direction.TopToBottom)
+            self.content_layout.setSpacing(10 if landscape else 7);self.controls_layout.setSpacing(3 if compact else 5)
+            self.content_layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+            self.content_layout.setStretch(1,1 if landscape else 0)
+            self.options_label.setVisible(not compact)
+            for grid,names,count in ((self.transport,("previous","pause","next","stop"),transport_columns),(self.options,("shuffle","repeat","crossfade","autoplay","mute","lyrics"),columns)):
+                for name in names:grid.removeWidget(self.buttons[name])
+                for i,name in enumerate(names):
+                    control=self.buttons[name];control.setFixedHeight(button_height);grid.addWidget(control,i//count,i%count)
+                for col in range(4):grid.setColumnStretch(col,1 if col<count else 0)
+            self.seek.setFixedHeight(22 if compact else 28);self.volume.setFixedHeight(22 if compact else 28)
+            self.controls_layout.invalidate();self.controls_layout.activate()
+        if not landscape:
+            # Subtract actual control size hint; leave only the remaining space
+            # for the cover on compact portrait windows.
+            cover=min(cover,max(72,height-self.controls_layout.sizeHint().height()-11))
+        else:
+            self.controls_layout.invalidate()
+        self.art.setFixedSize(int(cover),int(cover))
+        self.controls.setMaximumWidth(max(180,int(controls_width)))
+        self._identity_width=max(100,int(controls_width)-8)
+        self.render_identity();self.refresh_art()
+    def render_identity(self):
+        for w,value in zip((self.title,self.artist,self.output),self.identity_text):
+            w.setText(w.fontMetrics().elidedText(value,Qt.TextElideMode.ElideRight,getattr(self,"_identity_width",200)))
+            w.setToolTip(value);w.setAccessibleName(value)
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if getattr(self,"_fit_ready",False):self.fit_layout()
     def apply_slider(self,key,slider,command,param):
         # Never send a drag to a different player if the main selection changed.
         if slider.isEnabled() and self.drag_players.pop(key,None)==self.owner.player_id:self.owner.control(command,**{param:slider.value()})
         self.sync()
-    def resizeEvent(self,event):
-        super().resizeEvent(event)
-        if hasattr(self,"art"):self.update_art_size()
-    def update_art_size(self):
-        size=min(470,max(120,self.width()-64))
-        self.art.setFixedSize(size,size);self.refresh_art()
     def refresh_art(self):
         owner=self.owner
         pix=owner._art_cache.get(self.art_url) or owner._art_cache.get(owner._image_url)
@@ -146,8 +188,8 @@ class NowPlayingDialog(QDialog):
         else:self.art.clear();self.art.setText("♪")
     def sync(self):
         owner=self.owner;p=owner.current_player();queue=owner.current_queue
-        self.title.setText(owner.track.text());self.artist.setText(owner.artist.text())
-        self.output.setText(str(p.get("name") or "No player selected")+" • "+str(p.get("playback_state") or "idle").title())
+        self.identity_text=[owner.track.text(),owner.artist.text(),str(p.get("name") or "No player selected")+" • "+str(p.get("playback_state") or "idle").title()]
+        self.render_identity()
         for name,b in self.buttons.items():
             source=getattr(owner,name);b.setText(source.text());enabled=source.isEnabled()
             if name=="shuffle":enabled=enabled and "shuffle_enabled" in queue and not queue.get("smart_shuffle_active",False)
@@ -215,19 +257,19 @@ class Main(QMainWindow):
         self.refresh_enable()
         if auto_connect:QTimer.singleShot(120,self.api.connect)
     def build(self):
-        root=QWidget();self.root=root;root.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Ignored);self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setFrameShape(QFrame.Shape.NoFrame);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.scroll.setWidget(root);self.setCentralWidget(self.scroll);QScroller.grabGesture(self.scroll.viewport(),QScroller.ScrollerGestureType.TouchGesture);v=QVBoxLayout(root);self.root_layout=v;v.setContentsMargins(15,13,15,12);v.setSpacing(10)
+        root=QWidget();self.root=root;root.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Ignored);self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setFrameShape(QFrame.Shape.NoFrame);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.scroll.setWidget(root);self.setCentralWidget(self.scroll);QScroller.grabGesture(self.scroll.viewport(),QScroller.ScrollerGestureType.TouchGesture);v=QVBoxLayout(root);self.root_layout=v;v.setContentsMargins(11,10,11,9);v.setSpacing(8)
         top=QHBoxLayout();self.top_row=top;title=label("MUSIC ASSISTANT","brand");top.addWidget(title)
         self.tagline=label("Native music controls","caps");top.addWidget(self.tagline);top.addStretch(1)
         self.status=label("Not connected","meta");top.addWidget(self.status)
         self.signin=button("Connect / setup",self.retry_login);top.addWidget(self.signin);v.addLayout(top);v.addWidget(Separator());self.touch_nav=QComboBox();self.touch_nav.addItems(PAGES);self.touch_nav.hide();v.addWidget(self.touch_nav)
         split=QSplitter(Qt.Orientation.Horizontal);v.addWidget(split,1);self.split=split
-        side=QFrame();self.side=side;side.setObjectName("side");sv=QVBoxLayout(side);sv.setContentsMargins(9,11,9,9);sv.addWidget(label("LIBRARY","caps"))
+        side=QFrame();self.side=side;side.setObjectName("side");sv=QVBoxLayout(side);sv.setContentsMargins(7,8,7,7);sv.addWidget(label("LIBRARY","caps"))
         self.nav=QListWidget();
         for i,page in enumerate(PAGES):
             item=QListWidgetItem(f"{i+1:02}  {page}");item.setData(Qt.ItemDataRole.UserRole,page);self.nav.addItem(item)
-        self.nav.setMinimumWidth(135);self.nav.setMaximumWidth(200);sv.addWidget(self.nav,1);self.nav.setCurrentRow(0)
+        self.nav.setMinimumWidth(102);self.nav.setMaximumWidth(150);sv.addWidget(self.nav,1);self.nav.setCurrentRow(0)
         sv.addWidget(label("OUTPUT: server-managed","meta"));split.addWidget(side)
-        library=QWidget();self.library_widget=library;lv=QVBoxLayout(library);lv.setContentsMargins(8,0,8,0);lv.setSpacing(8)
+        library=QWidget();self.library_widget=library;lv=QVBoxLayout(library);lv.setContentsMargins(6,0,6,0);lv.setSpacing(6)
         head=QHBoxLayout();self.back=button("← Back",self.back_page);self.back.hide();head.addWidget(self.back)
         self.heading=label("Playlists","section");head.addWidget(self.heading,1)
         self.refresh=button("Refresh",self.load_library);head.addWidget(self.refresh);lv.addLayout(head)
@@ -245,7 +287,7 @@ class Main(QMainWindow):
         ar2=QHBoxLayout();self.actionrow2=ar2;self.nextitem=button("Play next",lambda:self.play_item("next"));self.enqueue=button("Add to queue",lambda:self.play_item("add"));self.favorite=button("♡ Favorite",self.toggle_fav)
         ar2.addWidget(self.nextitem);ar2.addWidget(self.enqueue);ar2.addWidget(self.favorite);lv.addLayout(ar2)
         split.addWidget(library)
-        right=QFrame();self.right=right;right.setObjectName("side");rv=QVBoxLayout(right);rv.setContentsMargins(10,10,10,10);rv.setSpacing(8)
+        right=QFrame();self.right=right;right.setObjectName("side");rv=QVBoxLayout(right);rv.setContentsMargins(8,8,8,8);rv.setSpacing(6)
         rv.addWidget(label("PLAYBACK QUEUE","caps"));self.queue_heading=label("Select a player","section");rv.addWidget(self.queue_heading)
         self.queue_status=label("Waiting for connection","meta");self.queue_status.setWordWrap(True);rv.addWidget(self.queue_status)
         self.queue_model=Rows("queue");self.queue_model.artwork=self.row_art;self.queue_table=table(self.queue_model);self.queue_table.setColumnWidth(1,100);self.queue_table.setColumnWidth(2,57);rv.addWidget(self.queue_table,1)
@@ -260,15 +302,15 @@ class Main(QMainWindow):
         self.djrow2=QHBoxLayout();self.dj_status_label=label("AI DJ status unavailable","meta");self.dj_status_label.setWordWrap(True);self.djrow2.addWidget(self.dj_status_label,1)
         self.dj_details=button("Host details",lambda:self.nav.setCurrentRow(PAGES.index("AI Radio")));self.djrow2.addWidget(self.dj_details);rv.addLayout(self.djrow2)
         split.addWidget(right);split.setSizes([163,750,360]);split.setStretchFactor(0,0);split.setStretchFactor(1,1);split.setStretchFactor(2,1);right.setMinimumWidth(245)
-        bar=QFrame();self.bar=bar;bar.setObjectName("bar");bv=QVBoxLayout(bar);bv.setContentsMargins(12,9,12,8);bv.setSpacing(7)
-        row=QHBoxLayout();self.playerrow=row;self.art=ArtworkLabel();self.art.activated.connect(self.open_now_playing);self.art.setFixedSize(54,54);row.addWidget(self.art)
+        bar=QFrame();self.bar=bar;bar.setObjectName("bar");bv=QVBoxLayout(bar);bv.setContentsMargins(9,7,9,6);bv.setSpacing(5)
+        row=QHBoxLayout();self.playerrow=row;self.art=ArtworkLabel();self.art.activated.connect(self.open_now_playing);self.art.setFixedSize(41,41);row.addWidget(self.art)
         text=QVBoxLayout();self.track=label("Nothing playing","track");self.track.setWordWrap(True);self.artist=label("Select a player","meta");self.artist.setWordWrap(True);text.addWidget(self.track);text.addWidget(self.artist);row.addLayout(text,3)
         self.previous=button("⏮",lambda:self.control("previous"));self.pause=button("▶ Play",lambda:self.control("play_pause"),True);self.next=button("⏭",lambda:self.control("next"));self.stop=button("■",lambda:self.control("stop"))
         self.transportrow=QHBoxLayout();
         self.lyrics=button("Lyrics",self.show_lyrics);self.lyrics.setToolTip("Show lyrics for the current track")
         for b in [self.previous,self.pause,self.next,self.stop,self.lyrics]:self.transportrow.addWidget(b)
         row.addLayout(self.transportrow)
-        self.outputrow=QHBoxLayout();self.outputrow.addWidget(label("Player","caps"));self.player_combo=QComboBox();self.player_combo.setMinimumWidth(135);self.outputrow.addWidget(self.player_combo,2);row.addLayout(self.outputrow)
+        self.outputrow=QHBoxLayout();self.outputrow.addWidget(label("Player","caps"));self.player_combo=QComboBox();self.player_combo.setMinimumWidth(102);self.outputrow.addWidget(self.player_combo,2);row.addLayout(self.outputrow)
         bv.addLayout(row)
         second=QHBoxLayout();self.controlrow=second;self.seekrow=QHBoxLayout();second.addLayout(self.seekrow,3);self.time_current=label("0:00","meta");self.seekrow.addWidget(self.time_current)
         self.seek=QSlider(Qt.Orientation.Horizontal);self.seek.setRange(0,1);self.seekrow.addWidget(self.seek,3)
@@ -299,7 +341,7 @@ class Main(QMainWindow):
         super().resizeEvent(event)
         if hasattr(self,"split"):
             self.adapt_layout(event.size().width())
-            self.root.setMaximumHeight(16777215 if self.compact else max(645,event.size().height()-24))
+            self.root.setMaximumHeight(16777215 if self.compact else max(484,event.size().height()-18))
     def adapt_layout(self,width):
         compact=width<760
         if compact==self.compact:return
@@ -308,25 +350,36 @@ class Main(QMainWindow):
         for r in (self.top_row,self.playerrow,self.controlrow,self.actionrow,self.actionrow2,self.filterrow,self.pagesrow,self.moderow,self.djrow,self.djrow2):r.setDirection(direction)
         self.side.setVisible(not compact);self.touch_nav.setVisible(compact);self.tagline.setVisible(not compact)
         self.split.setOrientation(Qt.Orientation.Vertical if compact else Qt.Orientation.Horizontal)
-        self.right.setMinimumWidth(0 if compact else 245)
+        self.right.setMinimumWidth(0 if compact else 184)
         if compact:
             self.library.setColumnHidden(1,True);self.library.setColumnHidden(2,True);self.queue_table.setColumnHidden(1,True)
         else:
             self.library.setColumnHidden(1,False);self.library.setColumnHidden(2,False);self.queue_table.setColumnHidden(1,False)
         self.library.setMinimumHeight(280 if compact else 0)
         self.queue_table.setMinimumHeight(190 if compact else 0)
-        self.split.setMinimumHeight(1050 if compact else 0)
-        self.root.setMinimumHeight(2445 if compact else 645)
+        self.split.setMinimumHeight(920 if compact else 0)
+        self.root.setMinimumHeight(2130 if compact else 484)
         self.root_layout.removeWidget(self.bar)
         if compact:
             self.root_layout.insertWidget(3,self.bar)
             self.split.setSizes([0,640,480])
         else:
             self.root_layout.insertWidget(self.root_layout.count()-1,self.bar)
-            self.split.setSizes([163,750,360])
-        for b in self.findChildren(QPushButton):b.setMinimumHeight(49 if compact else 24)
+            self.split.setSizes([122,750,270])
+        self.setProperty("maPortrait",compact)
+        # Re-polish descendant selectors on a width-class change; retain the
+        # station's current host-supplied theme.
+        if self.styleSheet():self.setStyleSheet(self.styleSheet())
+        # These are the station's own touch targets; do not scale another station
+        # or a separately opened Now Playing dialog.
+        for b in self.root.findChildren(QPushButton):b.setMinimumHeight(49 if compact else 18)
+        self.art.setFixedSize(54 if compact else 41,54 if compact else 41)
+        self.player_combo.setMinimumWidth(135 if compact else 102)
+        for table_view in (self.library,self.queue_table):
+            table_view.verticalHeader().setDefaultSectionSize(48 if compact else 29)
+            table_view.setIconSize(QSize(32,32) if compact else QSize(24,24))
         self.touch_nav.setMinimumHeight(52)
-        self.player_combo.setMinimumHeight(49 if compact else 24)
+        self.player_combo.setMinimumHeight(49 if compact else 18)
         self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
     def note(self,msg):
         self.statusBar().showMessage(str(msg),9000)

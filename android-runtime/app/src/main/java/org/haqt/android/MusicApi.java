@@ -145,7 +145,10 @@ final class MusicApi {
             throw new IOException("Music Assistant reply is too fragmented.");
         }
         private Object exchange(String command,JSONObject args) throws Exception {
-            exchangeDeadline=android.os.SystemClock.elapsedRealtime()+13000;
+            boolean pairing="sendspin/pair_web_player".equals(command);
+            // Server may spend ten seconds waiting for registration before the pairing exchange.
+            if(pairing)socket.setSoTimeout(35000);
+            exchangeDeadline=android.os.SystemClock.elapsedRealtime()+(pairing?45000:13000);
             String id=UUID.randomUUID().toString();
             JSONObject envelope=new JSONObject().put("command",command).put("message_id",id).put("args",args);
             send(1,envelope.toString().getBytes(StandardCharsets.UTF_8));

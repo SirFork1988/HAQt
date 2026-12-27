@@ -24,4 +24,10 @@ class AdaptiveTheme(unittest.TestCase):
  def test_high_contrast_css_is_safe(self):
   s=stylesheet(normalize_theme({'primary-color':'#ffffff','primary-background-color':'#000000','primary-text-color':'#ffffff'}))
   self.assertIn('#ffffff',s);self.assertNotIn('LCARS',s)
+ def test_music_density_local(self):
+  t=normalize_theme({'font_size':16})
+  normal=stylesheet(t);music=stylesheet(t,media=True)
+  self.assertIn('font-size:16px',normal)
+  self.assertIn('font-size:12px',music)
+  self.assertIn('maPortrait="true"',music);self.assertNotIn('maPortrait="true"',normal)
 if __name__=='__main__':unittest.main()

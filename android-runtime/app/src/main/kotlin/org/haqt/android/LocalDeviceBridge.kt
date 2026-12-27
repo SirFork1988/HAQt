@@ -99,9 +99,19 @@ class LocalDeviceBridge(
                     keyStore = EncryptedIdentityStore(appContext, origin),
                     httpClient = http,
                     online = connectivityOnline(appContext, localScope),
-                    approvePairing = { proof -> withContext(Dispatchers.IO) { pairer.approve(proof) } },
+                    approvePairing = { proof ->
+                        try { withContext(Dispatchers.IO) { pairer.approve(proof) } }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) {
+                            val message=LocalDeviceDiagnostics.failure("pairing",e)
+                            mainHandler.post { status(message,lastId) }
+                            throw e
+                        }
+                    },
                     audioDispatcher = audio,
-                    deviceInfo = DeviceInfo(productName = "HAQt This Device", manufacturer = "HAQt", softwareVersion = "1.0-prototype"),
+                    // MA classifies authenticated app players by their generic product category.
+                    // Keep our actual manufacturer and display name; no official-app impersonation.
+                    deviceInfo = DeviceInfo(productName = "Mobile Application", manufacturer = "HAQt", softwareVersion = "1.0-prototype"),
                     clock = ElapsedRealtimeClock,
                 ),
                 localScope,

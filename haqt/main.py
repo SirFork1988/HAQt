@@ -1,6 +1,6 @@
 """Launch HAQt. No configured server is implied or discovered without user choice."""
 import argparse,sys
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings,Qt
 from PySide6.QtWidgets import QApplication,QDialog,QVBoxLayout,QLabel,QLineEdit,QCheckBox,QDialogButtonBox,QMessageBox
 from .api import HAClient
 from .model import normalize_url
@@ -23,6 +23,22 @@ class Setup(QDialog):
   if self.ha_url.startswith('http://'):
    if QMessageBox.warning(self,'Unencrypted server','HTTP is not encrypted. Only use it on a trusted local network. Continue?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
   self.accept()
+def present_desktop(window,size=None,primary=None):
+ """Maximize normal landscape launches; keep explicit sizes and portrait displays windowed."""
+ if size:
+  window.showNormal()
+  try:
+   width,height=map(int,size.lower().split('x'));window.resize(width,height)
+  except (ValueError,TypeError):pass
+  return
+ screen=primary or window.screen()
+ if screen and screen.availableGeometry().width()>=screen.availableGeometry().height():
+  # The requested desktop is its conventional primary display, never an
+  # unrelated secondary monitor restored from an old saved geometry.
+  if primary is not None and hasattr(window,'setScreen'):window.setScreen(primary)
+  window.showMaximized()
+ else:window.showNormal()
+
 def main():
  ap=argparse.ArgumentParser(description='HAQt native desktop')
  ap.add_argument("--verbose-diagnostics",action="store_true");ap.add_argument("--bug-report",action="store_true");ap.add_argument('--ha-url');ap.add_argument('--ma-url');ap.add_argument('--configure',action='store_true');ap.add_argument('--size',default=None);ap.add_argument('--check',action='store_true')
@@ -49,12 +65,9 @@ def main():
    if ma and not ma.startswith('https://'):raise ValueError('Music Assistant requires HTTPS')
   except ValueError as exc:QMessageBox.warning(None,'Invalid server',str(exc));return 2
  client=HAClient(ha);window=Window(client,music_server=ma or None,diagnostics=diag)
- if args.size:
-  try:x,y=map(int,args.size.split('x'));window.resize(x,y)
-  except Exception:pass
- else:
+ if not args.size:
   g=settings.value('geometry')
   if g:window.restoreGeometry(g)
- window.show();diag.capture_startup(app,window);client.start();app.aboutToQuit.connect(lambda:settings.setValue('geometry',window.saveGeometry()))
+ present_desktop(window,args.size,app.primaryScreen());diag.capture_startup(app,window);client.start();app.aboutToQuit.connect(lambda:settings.setValue('geometry',window.saveGeometry()))
  return app.exec()
 if __name__=='__main__':raise SystemExit(main())

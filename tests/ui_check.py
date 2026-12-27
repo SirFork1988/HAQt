@@ -55,8 +55,10 @@ class UI(unittest.TestCase):
    self.w.open_music()
   self.w.apply_theme({'primary':'#1266aa','font_size':16,'radius':3},remember=False)
   self.assertIn('#1266aa',self.w.music.styleSheet())
-  self.assertIn('font-size:16px',self.w.music.styleSheet())
-  self.assertIn('border-radius:3px',self.w.music.styleSheet())
+  self.assertIn('font-size:16px',self.w.styleSheet())
+  self.assertIn('border-radius:3px',self.w.styleSheet())
+  self.assertIn('font-size:12px',self.w.music.styleSheet())
+  self.assertIn('border-radius:2px',self.w.music.styleSheet())
   self.assertTrue(self.w.music.isVisible());self.assertEqual(self.c.calls,[])
  def test_failed_card_does_not_break_view(self):
   bad=self.w.card({'type':'gauge','entity':'sensor.example','min':'bad'})

@@ -62,11 +62,32 @@ def contrast(c):
  return '#111111' if lum>.179 else '#ffffff'
 def column_count(width,minimum=220):
  return max(1,(int(width)-32)//max(1,int(minimum)+12))
+def compact_music_style(css):
+    """Station-local logical scaling, not QApplication or OS/compositor DPI."""
+    import re
+    def pixels(match):
+        number=float(match.group(1));scaled=round(number*.75)
+        if number>0:scaled=max(1,scaled)
+        elif number<0:scaled=min(-1,scaled)
+        return str(scaled)+"px"
+    css=re.sub(r"(-?\d+(?:\.\d+)?)px",pixels,css)
+    css=re.sub(r"font-size:(\s*)([0-9]+)px",lambda m:"font-size:"+m[1]+str(max(10,int(m[2])))+"px",css)
+    return css+"""
+QMainWindow[maPortrait="true"] QWidget {font-size:12px;}
+QMainWindow[maPortrait="true"] QLabel#brand,
+QMainWindow[maPortrait="true"] QLabel#section {font-size:18px;}
+QMainWindow[maPortrait="true"] QLabel#track {font-size:14px;}
+QMainWindow[maPortrait="true"] QLabel#meta,
+QMainWindow[maPortrait="true"] QLabel#caps {font-size:11px;}
+QMainWindow[maPortrait="true"] QPushButton,
+QMainWindow[maPortrait="true"] QComboBox {min-height:48px;}
+"""
+
 def stylesheet(t,media=False):
  b,c,tx,m,p,a,br,ctrl=(t[k] for k in ('background','card','text','muted','primary','accent','border','control'))
  r=t['radius'];fs=t['font_size'];pt=contrast(p);at=contrast(a);bh=24 if media else 36;ih=24 if media else 38;pad=6 if media else 8;font='font-family:'+chr(34)+t['font_family']+chr(34)+';' if t.get('font_family') else ''
  decorative=f'QFrame#panel,QFrame#side{{border-left:5px solid {p};}} QPushButton#primary{{border-top-right-radius:{max(r,22)}px;border-bottom-right-radius:{max(r,22)}px;}}' if t.get('layout_style')=='segmented' else ''
- return f"""
+ css=f"""
  {decorative}
  QWidget{{background:{b};color:{tx};font-size:{fs}px;{font}}}
  QMainWindow,QScrollArea{{background:{b};border:0;}}
@@ -86,3 +107,4 @@ def stylesheet(t,media=False):
  QScrollBar:vertical{{width:12px;background:{b};}} QScrollBar::handle:vertical{{background:{br};border-radius:6px;}} QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{{height:0;}}
  QRadioButton{{min-height:48px;}} QTabBar::tab{{padding:8px;background:{ctrl};}} QTabBar::tab:selected{{background:{p};color:{pt};}}
  """
+ return compact_music_style(css) if media else css

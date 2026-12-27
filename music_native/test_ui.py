@@ -156,4 +156,37 @@ class TestUi(unittest.TestCase):
             self.assertLessEqual(dialog.width(),width)
             self.assertEqual(dialog.scroll.horizontalScrollBar().maximum(),0)
             dialog.close();self.app.processEvents();self.assertIsNone(w._now_playing)
+    def test_now_playing_full_bounds_at_target_sizes(self):
+        from PySide6.QtCore import QPoint
+        w=self.w;w.open_now_playing();dialog=w._now_playing
+        # Offscreen Qt has an artificial default screen; simulate the real host
+        # and panel sizes independently while keeping the production size cap.
+        dialog.setMaximumSize(1800,1400)
+        for width,height in ((320,1024),(400,1280),(640,360),(1280,720),(1707,960)):
+            dialog.resize(width,height)
+            for _ in range(4):self.app.processEvents()
+            viewport=dialog.scroll.viewport()
+            self.assertEqual(dialog.scroll.verticalScrollBar().maximum(),0,(width,height))
+            self.assertEqual(dialog.scroll.horizontalScrollBar().maximum(),0,(width,height))
+            for control in (dialog.art,dialog.title,dialog.artist,dialog.output,dialog.seek,dialog.volume,*dialog.buttons.values()):
+                pos=control.mapTo(viewport,QPoint(0,0))
+                self.assertTrue(control.isVisible(),(width,height,control))
+                self.assertGreaterEqual(pos.x(),0);self.assertGreaterEqual(pos.y(),0)
+                self.assertLessEqual(pos.x()+control.width(),viewport.width()+1,(width,height,control))
+                self.assertLessEqual(pos.y()+control.height(),viewport.height()+1,(width,height,control))
+            self.assertEqual(dialog.art.width(),dialog.art.height())
+            self.assertLessEqual(dialog.art.width(),min(width,height))
+        dialog.close();self.app.processEvents()
+    def test_station_density_and_portrait_touch_floor(self):
+        w=self.w
+        self.assertEqual(w.library.verticalHeader().defaultSectionSize(),29)
+        self.assertEqual(w.art.width(),41)
+        w.resize(400,1280);self.app.processEvents()
+        self.assertEqual(w.library.verticalHeader().defaultSectionSize(),48)
+        self.assertEqual(w.art.width(),54)
+        self.assertGreaterEqual(w.pause.minimumHeight(),48)
+        self.assertGreaterEqual(w.player_combo.minimumHeight(),48)
+        w.resize(1280,720);self.app.processEvents()
+        self.assertEqual(w.library.verticalHeader().defaultSectionSize(),29)
+        self.assertEqual(w.art.width(),41)
 if __name__=="__main__":unittest.main()

@@ -4,8 +4,23 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 
 ## Unreleased — desktop
 
+### Changed
+- Adaptive expanded Now Playing fits both wide and portrait displays; album art scales against both actual width and height.
+- Conventional desktop starts maximized (not fullscreen); explicit size and portrait starts stay windowed. Music station uses 75% logical styling without changing desktop DPI or other stations.
+
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
+
+## Android 0.1.4-alpha-local (version code 5) — 2026-12-27
+
+### Fixed
+- Advertise the truthful supported Mobile Application category for Sendspin registration and retain the local app manufacturer/device name. Resolve the actual SDK protocol ID against canonical Music Assistant player ID and require authoritative availability, rejecting duplicate or mismatched identities.
+- Bounded registration refreshes and non-playing foreground reconnection after the user explicitly enables the local device. Never route a disappeared local selection to an unrelated speaker.
+- Keep the Android scroll container stable, coalesce passive refreshes during touch/scroll, update status/progress without full rebuilds, keep recent library pages in a bounded cache and avoid redundant player/queue requests on fresh library browsing.
+
+### Known limitations
+- Phone registration is now confirmed available on the server, but the app selector can remain at waiting for registration. Its identity/session resolution is still being investigated; no background or actual audio playback claim.
+- Scroll/load improvements are compiled and unit-checked but real-device performance feedback is pending.
 
 ## Android 0.1.3-alpha-local (version code 4) — 2026-12-27
 
