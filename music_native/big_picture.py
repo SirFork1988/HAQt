@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QWidget, QLabel, QPushButt
     QListView, QStyledItemDelegate, QStyle, QAbstractItemView, QFrame, QScrollArea,
     QSizePolicy, QScroller, QMessageBox)
 from .ma_api import item_name,item_artist,SEARCH_SOURCES,SEARCH_TYPES
+from .artist_browser import ArtistPanel
 from .main import PAGES
 
 BIG_STYLE = """
@@ -307,6 +308,8 @@ class BigPictureDialog(QDialog):
     def build_library(self):
         w=QWidget();w.setMinimumSize(0,0);lv=_vertical(w,0,7);self.stack.addWidget(w)
         lr=_horizontal();self.library_heading=_label("Library","bpHeading");self.library_heading.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed);lr.addWidget(self.library_heading,1)
+        self.library_artist_filter=_button("Filter",lambda:self.toggle_artist_filter());self.library_artist_filter.setCheckable(True);self.library_artist_filter.hide();lr.addWidget(self.library_artist_filter)
+        self._artist_filter_key=None;self.library_artist_filter_open=False
         self.library_back=_button("Back",lambda:self.proxy("back"));self.library_back.setMaximumWidth(100);lr.addWidget(self.library_back);lv.addLayout(lr)
         self.library_filters=QBoxLayout(QBoxLayout.Direction.LeftToRight);self.library_filters.setSpacing(6)
         self.library_kind=QComboBox();self.library_kind.addItems(PAGES);self.library_kind.setAccessibleName("Library section");self.library_kind.setMinimumHeight(46);self.library_kind.setMinimumWidth(0);self.library_kind.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
@@ -314,7 +317,7 @@ class BigPictureDialog(QDialog):
         self.library_category=QComboBox()
         for i in range(self.owner.category.count()):self.library_category.addItem(self.owner.category.itemText(i))
         self.library_category.setMinimumHeight(46);self.library_category.setMinimumWidth(0);self.library_category.currentTextChanged.connect(self.choose_category);self.library_filters.addWidget(self.library_category,1)
-        searchbar=QWidget();sr=_horizontal();searchbar.setLayout(sr);searchbar.setMinimumWidth(0)
+        searchbar=QWidget();self.library_searchbar=searchbar;sr=_horizontal();searchbar.setLayout(sr);searchbar.setMinimumWidth(0)
         self.library_search=QLineEdit();self.library_search.setMinimumWidth(0);self.library_search.setAccessibleName("Search or filter music");self.library_search.setMinimumHeight(46);self.library_search.returnPressed.connect(self.search_now);self.library_search.textEdited.connect(self.owner.search.setText);sr.addWidget(self.library_search,1)
         self.search_button=_button("Search",self.search_now);self.search_button.setMaximumWidth(110);sr.addWidget(self.search_button);self.library_filters.addWidget(searchbar,4)
         lv.addLayout(self.library_filters)
@@ -325,6 +328,7 @@ class BigPictureDialog(QDialog):
             box=QWidget();bl=_vertical(box,0,3);bl.addWidget(_label(title,"bpMuted"));combo=QComboBox();combo.addItems(items);combo.setAccessibleName(title.title());combo.setMinimumHeight(48);combo.setMinimumWidth(0);combo.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed);combo.currentTextChanged.connect(slot);bl.addWidget(combo);self.search_options.addWidget(box,1);setattr(self,attr,combo)
         sp.addLayout(self.search_options)
         self.search_hint=_label("Library includes saved music; genres and radio are library-only.","bpMuted");self.search_hint.setWordWrap(True);sp.addWidget(self.search_hint);lv.addWidget(self.search_panel)
+        self.artist_panel=ArtistPanel(self.owner);lv.addWidget(self.artist_panel)
         v=QListView();self.library_grid=v;v.setModel(self.owner.library_model);v.setModelColumn(0)
         v.setViewMode(QListView.ViewMode.IconMode);v.setFlow(QListView.Flow.LeftToRight);v.setWrapping(True)
         v.setResizeMode(QListView.ResizeMode.Adjust);v.setMovement(QListView.Movement.Static);v.setUniformItemSizes(True);v.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -398,6 +402,8 @@ class BigPictureDialog(QDialog):
         if i>=0 and i!=self.owner.category.currentIndex():self.owner.category.setCurrentIndex(i)
         self.sync()
 
+    def toggle_artist_filter(self):
+        self.library_artist_filter_open=self.library_artist_filter.isChecked();self.sync()
     def choose_search_source(self,source):
         self.owner.search_source.setCurrentText(source);self.sync()
     def choose_search_type(self,kind):
@@ -488,12 +494,22 @@ class BigPictureDialog(QDialog):
         self.volume.update_from(o.volume,o.volume_num.text())
         self._sync_button("pause",self.mini_pause);self._sync_button("next",self.mini_next,"Next ⏭")
         self.library_heading.setText(o.heading.text()[:120]);self.library_selection.setText(o.selection_info.text()[:160])
+        self.artist_panel.sync()
+        if o.collection and o.collection.get("media_type")=="artist":self.library_selection.setText(o.subtitle.text()[:250])
         self.library_page.setText(o.page_label.text());self.queue_page.setText(o.queue_page_label.text())
         self.queue_heading.setText("Queue  ·  "+o.queue_heading.text()[:80]);self.queue_info.setText(o.queue_status.text()[:160])
         with QSignalBlocker(self.library_kind):self.library_kind.setCurrentText(o.page)
         self.library_category.setVisible(o.page=="Favorites" and not o.collection)
         searching=o.page=="Search" and not o.collection
-        self.search_panel.setVisible(searching);self.library_kind.setVisible(not searching)
+        self.search_panel.setVisible(searching)
+        artist_view=bool(o.collection and o.collection.get("media_type")=="artist")
+        key=(o.collection.get("provider"),o.collection.get("item_id")) if artist_view else None
+        if key!=self._artist_filter_key:
+            self._artist_filter_key=key;self.library_artist_filter_open=False;self.library_artist_filter.setChecked(False)
+        self.library_artist_filter.setVisible(artist_view)
+        QTimer.singleShot(0,self.adjust_library_grid)
+        self.library_kind.setVisible(not searching and not artist_view)
+        self.library_searchbar.setVisible(not artist_view or self.library_artist_filter_open)
         with QSignalBlocker(self.search_source):self.search_source.setCurrentText(o.search_source.currentText())
         with QSignalBlocker(self.search_type):self.search_type.setCurrentText(o.search_type.currentText())
         self.search_hint.setText("Genres and radio search the local Music Assistant library." if o.search_type.currentText() in ("Genres","Radio") else "Search saved library music and Spotify's available catalog. Choose a media type to narrow results.")
@@ -570,7 +586,10 @@ class BigPictureDialog(QDialog):
         width=max(230,self.library_grid.viewport().width())
         cols=max(1,width//(145 if self.width()<650 else 185))
         cell=max(84,width//cols-2)
-        self._library_cols=cols;self.library_grid.setGridSize(QSize(cell,min(245,cell+44)))
+        artist_view=bool(self.owner.collection and self.owner.collection.get("media_type")=="artist")
+        height=min(245,cell+44)
+        if artist_view and self.height()<770:height=min(height,max(112,min(155,self.library_grid.viewport().height()-6)))
+        self._library_cols=cols;self.library_grid.setGridSize(QSize(cell,height))
     def resizeEvent(self,event):
         super().resizeEvent(event)
         self.fit_layout()

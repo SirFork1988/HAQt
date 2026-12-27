@@ -14,6 +14,7 @@ import org.json.*;
 final class MusicApi {
     final String origin;
     private final String token;
+    private MusicCommandLane control;
     private static final SecureRandom RANDOM=new SecureRandom();
     private static final int FRAME_LIMIT=2_000_000;
     private static final Set<String> COMMANDS=new HashSet<>(Arrays.asList("players/all","player_queues/all",
@@ -28,6 +29,14 @@ final class MusicApi {
         if(token==null||token.length()<12||token.length()>4096||!token.matches("[a-zA-Z0-9._~+/=-]+"))
             throw new IllegalArgumentException("Enter a Music Assistant access token.");
         this.token=token;
+    }
+    synchronized MusicCommandLane controlLane(){
+        if(control==null)control=new MusicCommandLane(this::open);
+        return control;
+    }
+    synchronized void closeControl(){
+        MusicCommandLane old=control;control=null;
+        if(old!=null)old.close();
     }
     // Package-private and only used for explicit foreground local-player registration via the same trusted origin.
     String localPlayerToken(){return token;}
@@ -49,7 +58,7 @@ final class MusicApi {
             return s;
         } catch(Exception e) {s.close();throw e;}
     }
-    static final class Session implements AutoCloseable {
+    static final class Session implements MusicCommandLane.Wire {
         private final SSLSocket socket;
         private final BufferedInputStream in;
         private final BufferedOutputStream out;
@@ -118,9 +127,10 @@ final class MusicApi {
             byte[] mask=new byte[4];RANDOM.nextBytes(mask);out.write(mask);
             for(int i=0;i<length;i++)out.write(payload[i]^mask[i%4]);out.flush();
         }
-        JSONObject readMessage() throws Exception {
+        JSONObject readMessage() throws Exception {return readMessage(null);}
+        private JSONObject readMessage(byte[] awaitedPong) throws Exception {
             ByteArrayOutputStream msg=new ByteArrayOutputStream();
-            boolean assembling=false;
+            boolean assembling=false,pongReceived=false;
             for(int frame=0;frame<128;frame++){
                 int a=octet(), b=octet();
                 boolean fin=(a&128)!=0;int op=a&15;long size=b&127;
@@ -137,10 +147,16 @@ final class MusicApi {
                 }
                 if(op==8)throw new EOFException("Music Assistant closed the connection.");
                 if(op==9){send(10,bytes);continue;}
-                if(op==10)continue;
+                if(op==10){
+                    if(awaitedPong!=null&&Arrays.equals(awaitedPong,bytes)){
+                        if(!assembling)return null;
+                        pongReceived=true;
+                    }
+                    continue;
+                }
                 if((op==1&&assembling)||(op==0&&!assembling)||(op!=0&&op!=1))throw new IOException("Unsupported WebSocket message.");
                 msg.write(bytes);assembling=!fin;
-                if(fin)return new JSONObject(msg.toString("UTF-8"));
+                if(fin){if(pongReceived)return null;return new JSONObject(msg.toString("UTF-8"));}
             }
             throw new IOException("Music Assistant reply is too fragmented.");
         }
@@ -155,7 +171,10 @@ final class MusicApi {
             for(int i=0;i<160;i++){
                 JSONObject r=readMessage();
                 if(!id.equals(r.optString("message_id")))continue;
-                if(r.has("error_code")||r.has("error"))throw new IOException("Music Assistant rejected "+("auth".equals(command)?"the access token":"the request")+".");
+                if(r.has("error_code")||r.has("error")){
+                    if("auth".equals(command))throw new IOException("Music Assistant rejected the access token.");
+                    throw new MusicCommandLane.Rejected();
+                }
                 return r.opt("result");
             }
             throw new IOException("No matching Music Assistant response.");
@@ -163,6 +182,22 @@ final class MusicApi {
         Object call(String command,JSONObject args) throws Exception {
             if(!COMMANDS.contains(command))throw new IllegalArgumentException("Unsupported Music Assistant command.");
             return exchange(command,args);
+        }
+        @Override public void command(String name,String immutableArgs) throws Exception {
+            call(name,new JSONObject(immutableArgs));
+        }
+        @Override public void ping() throws Exception {
+            byte[] nonce=new byte[8];RANDOM.nextBytes(nonce);
+            int timeout=socket.getSoTimeout();
+            try{
+                // A short non-mutating transport heartbeat; never queue a player
+                // command behind a long health probe.
+                socket.setSoTimeout(1200);
+                exchangeDeadline=android.os.SystemClock.elapsedRealtime()+1500;
+                send(9,nonce);
+                for(int i=0;i<160;i++)if(readMessage(nonce)==null)return;
+                throw new IOException("Music Assistant heartbeat was not acknowledged");
+            }finally{if(!socket.isClosed())socket.setSoTimeout(timeout);}
         }
         @Override public void close(){try{socket.close();}catch(IOException ignored){}}
     }

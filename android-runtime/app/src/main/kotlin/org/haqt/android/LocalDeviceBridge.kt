@@ -37,7 +37,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 
-/** Foreground-only local player prototype, explicitly enabled by the user.
+/** Local player owned by an explicitly enabled foreground mediaPlayback service.
  * The real player ID is supplied by the encrypted SDK, never manufactured.
  * No capture/source role, autoplay, or arbitrary playback commands.
  */

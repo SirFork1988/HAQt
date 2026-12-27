@@ -1,7 +1,7 @@
 """Offline-by-default local Android build, alignment, and private signing."""
 import json,os,shutil,subprocess,tempfile,re,stat,zipfile,xml.etree.ElementTree as ET
 from pathlib import Path
-from .exporter import package_name,literal_label,entity,CARD_TYPES,FEATURE_TYPES,SERVICES,digest,load_document,portable_appearance,portable_lighting_adapter,dashboard_light_entities,validate_adapter_targets
+from .exporter import package_name,literal_label,entity,CARD_TYPES,FEATURE_TYPES,SERVICES,digest,load_document,portable_appearance,portable_lighting_adapter,dashboard_light_entities,validate_adapter_targets,portable_roku_adapter,validate_roku_targets,portable_status_lookups,status_row,direct_script
 class BuildError(RuntimeError):pass
 def command(name):
     return shutil.which(name)
@@ -32,8 +32,9 @@ def build_tools(sdk=None,jdk=None):
 
 def validate_manifest(m):
     """Check output manifest again before packaging; reject unknown/dynamic fields."""
-    if not isinstance(m,dict) or set(m)-{"appearance","lighting_adapter"}!={"schema","app","capabilities","dashboards","compatibility"} or m.get("schema")!=1:raise ValueError("Unsupported manifest schema")
+    if not isinstance(m,dict) or set(m)-{"appearance","lighting_adapter","roku_adapter","status_lookups"}!={"schema","app","capabilities","dashboards","compatibility"} or m.get("schema")!=1:raise ValueError("Unsupported manifest schema")
     if "appearance" in m and portable_appearance(m["appearance"])!=m["appearance"]:raise ValueError("Invalid portable appearance")
+    if "status_lookups" in m:portable_status_lookups(m["status_lookups"])
     app=m["app"]
     if not isinstance(app,dict) or set(app)!={"package","name"} or not literal_label(app["name"],80):raise ValueError("Invalid app metadata")
     package_name(app["package"])
@@ -48,6 +49,14 @@ def validate_manifest(m):
         if a.get("kind") in ("default","none","toggle","details"):
             if set(a)!={"kind"}:raise ValueError("Unexpected action fields")
             return
+        if a.get('kind')=='script':
+            if set(a)!={'kind','service','confirmation','review_id','enabled'} or not direct_script(a.get('service')) or a['confirmation'] is not True or type(a['enabled']) is not bool or digest({'kind':'script','service':a['service'],'confirmation':True})!=a['review_id']:raise ValueError('Unreviewable script action')
+            return
+        if a.get('kind')=='navigate':
+            if set(a)!={'kind','dashboard','view','section'}:raise ValueError('Invalid navigation action')
+            ident(a['dashboard']);ident(a['view'])
+            if a['section']:ident(a['section'])
+            return
         if set(a)!={"kind","service","entities","confirmation","review_id","enabled"} or a.get("kind")!="service" or a.get("service") not in SERVICES or a.get("confirmation") is not True or type(a.get("enabled")) is not bool:raise ValueError("Unreviewable service action")
         rebuilt=t.action({"action":"perform-action","perform_action":a["service"],"target":{"entity_id":a["entities"]}})
         if not rebuilt or rebuilt["review_id"]!=a["review_id"]:raise ValueError("Action review ID mismatch")
@@ -58,8 +67,13 @@ def validate_manifest(m):
         nonlocal count;count+=1
         if depth>12 or count>2000:raise ValueError("Manifest too large")
         if not isinstance(c,dict) or c.get("type") not in CARD_TYPES:raise ValueError("Unsupported card")
-        allowed={"type","title","name","heading","entity","icon","show_name","show_state","show_icon","show_header_toggle","square","min","max","columns","tap_action","entities","features","conditions","card","cards"}
+        allowed={"type","title","name","heading","entity","icon","show_name","show_state","show_icon","show_header_toggle","square","min","max","columns","tap_action","entities","features","conditions","card","cards","section_id"}
         if set(c)-allowed:raise ValueError("Unexpected card fields")
+        if c['type']=='status' and (set(c)!={'type','name','entities'} or not isinstance(c['entities'],list) or not 1<=len(c['entities'])<=96):raise ValueError('Invalid status card')
+        if c['type']=='notice' and set(c)-{'type','name','heading'}:raise ValueError('Invalid notice')
+        if "section_id" in c:
+            if c['type']!='vertical-stack':raise ValueError('Section ID requires a stack')
+            ident(c['section_id'])
         for k in ("title","name","heading"):
             if k in c and literal_label(c[k]) is None:raise ValueError("Unsafe label")
         if "entity" in c and not entity(c["entity"]):raise ValueError("Invalid entity")
@@ -72,6 +86,9 @@ def validate_manifest(m):
         if "entities" in c:
             if not isinstance(c["entities"],list) or len(c["entities"])>300:raise ValueError("Invalid entity rows")
             for r in c["entities"]:
+                if c['type']=='status':
+                    if status_row(r)!=r or ('lookup' in r and r['lookup'] not in m.get('status_lookups',{})):raise ValueError('Invalid read-only status row')
+                    continue
                 if not isinstance(r,dict) or set(r)-{"entity","name","tap_action"} or not entity(r.get("entity")):raise ValueError("Invalid entity row")
                 if "name" in r and literal_label(r["name"]) is None:raise ValueError("Unsafe label")
                 if "tap_action" in r:action(r["tap_action"])
@@ -95,6 +112,10 @@ def validate_manifest(m):
         adapter=portable_lighting_adapter(m["lighting_adapter"])
         if adapter!=m["lighting_adapter"]:raise ValueError("Invalid reviewed lighting adapter targets")
         validate_adapter_targets(adapter,m["dashboards"])
+    if "roku_adapter" in m:
+        adapter=portable_roku_adapter(m["roku_adapter"])
+        if adapter!=m["roku_adapter"]:raise ValueError("Invalid reviewed Roku adapter targets")
+        validate_roku_targets(adapter,m["dashboards"])
     if not count:raise ValueError("No compatible cards")
     return m
 def run(args,*,cwd=None,env=None,stdin=None,private=False,timeout=1800):
@@ -205,7 +226,7 @@ def build_apk(manifest_path,template,out,keystore,alias,store_password,key_passw
             elif tools["gradle"]:gradle=[tools["gradle"]]
             else:raise BuildError("Runtime has no Gradle wrapper and Gradle is not installed")
             runner(gradle+["--no-daemon"]+([] if allow_downloads else ["--offline"])+[":app:assembleRelease",
-                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=6"],cwd=work,env=env)
+                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=7"],cwd=work,env=env)
             unsigned=work/"app"/"build"/"outputs"/"apk"/"release"/"app-release-unsigned.apk"
         else:raise BuildError("Unknown build method")
         if not unsigned.is_file() or unsigned.is_symlink():raise BuildError("Unsigned release APK was not produced")

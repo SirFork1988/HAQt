@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
         "select.select_option","input_select.select_option","media_player.volume_set");
     private static final Set<String> TYPES = set(
         "button","tile","entity","entities","sensor","gauge","glance","light","media-control","heading","grid",
-        "vertical-stack","horizontal-stack","conditional","thermostat","empty","select","cover");
+        "vertical-stack","horizontal-stack","conditional","thermostat","empty","select","cover","notice","status");
     private static final String ASSET="haqt-dashboard.json";
     private static final int MAX_STATES=96;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -54,17 +54,25 @@ public final class MainActivity extends Activity {
     private final LinkedHashSet<String> musicEntities=new LinkedHashSet<>();
     private SecureStore store, musicStore;
     private volatile MusicApi musicApi;
-    private LocalDevice localDevice;
+    private final LocalPlaybackLifetime.Observer localObserver=this::observeLocalPlayback;
+    private boolean pendingLocalEnable=false;
+    private static final int LOCAL_NOTIFICATION_PERMISSION=702;
     private volatile String localDeviceId=""; // confirmed canonical MA player ID
     private volatile String localProtocolId=""; // SDK identity, never used as a player target
     private String lastLocalCanonical="";
     private boolean localDeviceWanted=false, resumeLocalSelection=false;
     private int registrationRetries=0;
-    private final Runnable localRegistrationRetry=()->{if(this.active&&this.showMusic&&localDevice!=null&&!localProtocolId.isEmpty())refreshMusic(false);};
-    private int localDeviceGeneration=0;
+    private final Runnable localRegistrationRetry=()->{if(this.active&&this.showMusic&&localDeviceWanted&&!localProtocolId.isEmpty())refreshMusic(false);};
     private String localDeviceStatus="This Device disabled";
     private boolean requirePlayerChoice=false;
     private final ExecutorService musicWorker=Executors.newSingleThreadExecutor();
+    private boolean maCommandBusy=false;
+    private int maCommandEpoch=0,maReadbackAttempts=0;
+    private final Runnable maCommandReadback=new Runnable(){@Override public void run(){
+        if(isDestroyed()||!active||!showMusic||musicApi==null)return;
+        if(maBusy||maCommandBusy){if(maReadbackAttempts-->0)handler.postDelayed(this,125);return;}
+        lastMaPlayersRead=-1;refreshMusic(false);
+    }};
     private final LinkedHashMap<String,JSONObject> maPlayers=new LinkedHashMap<>();
     private JSONArray maLibrary=new JSONArray(), maQueue=new JSONArray();
     private JSONObject maActiveQueue;
@@ -80,7 +88,7 @@ public final class MainActivity extends Activity {
     private String maArtistTab="albums",maArtistSource="";
     private volatile int maBrowseGeneration=0;
     private boolean maBrowseBusy=false;
-    private String maBrowseError="";
+    private String maBrowseError="",maBrowseNotice="";
     private final LinkedHashMap<String,JSONObject> maArtistDetails=new LinkedHashMap<>(12,.75f,true);
     // Two active queries, only the newest queued query; playback/player reads
     // use their existing serial worker and cannot be blocked by Spotify search.
@@ -105,7 +113,7 @@ public final class MainActivity extends Activity {
     private long lastMaPlayersRead=-1;
     private TextView maStatusView, maProgressText;
     private ProgressBar maProgressBar;
-    private static final class MusicPage { final JSONArray rows; final long at=android.os.SystemClock.elapsedRealtime(); MusicPage(JSONArray r){rows=r;} }
+    private static final class MusicPage { final JSONArray rows; final long at=android.os.SystemClock.elapsedRealtime(); final String notice; MusicPage(JSONArray r,String n){rows=r;notice=n;} }
     private final LinkedHashMap<String,MusicPage> maPageCache=new LinkedHashMap<>(16,.75f,true);
     private final Runnable passiveRender=new Runnable(){ @Override public void run(){
         if(isDestroyed()||!active)return;
@@ -129,7 +137,8 @@ public final class MainActivity extends Activity {
         }
         @Override protected void onScrollChanged(int l,int t,int oldl,int oldt){super.onScrollChanged(l,t,oldl,oldt);if(t!=oldt)lastMovement=android.os.SystemClock.elapsedRealtime();}
     }
-    private void setMusicStatus(String value){maStatus=value;if(maStatusView!=null)maStatusView.setText(value);}
+    private void setMusicStatus(String value){if(!maCommandBusy)setMusicStatusRaw(value);}
+    private void setMusicStatusRaw(String value){maStatus=value;if(maStatusView!=null)maStatusView.setText(value);}
 
     private LinearLayout root, body;
     private TextView connection;
@@ -211,14 +220,17 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(b); b.putInt("dash",dash);b.putInt("view",view);b.putBoolean("music",showMusic);
     }
     @Override protected void onStart() {
-        super.onStart();active=true;handler.removeCallbacks(poll);handler.post(poll);
-        if(localDeviceWanted&&localDevice==null&&musicApi!=null)startLocalDevice();
+        super.onStart();active=true;
+        // Reattach to an existing user-enabled service. Observation is not
+        // permission to create/restart a background player.
+        LocalPlaybackService.observe(musicApi,localObserver);
+        handler.removeCallbacks(poll);handler.post(poll);
     }
     @Override protected void onStop() {
-        active=false;handler.removeCallbacks(poll);suspendLocalDevice();super.onStop();
+        active=false;handler.removeCallbacks(poll);closeMusicControl();handler.removeCallbacks(localRegistrationRetry);LocalPlaybackService.detach(localObserver);super.onStop();
     }
     @Override protected void onDestroy() {
-        disableLocalDevice();generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();browseWorker.shutdownNow();artWorker.shutdownNow();super.onDestroy();
+        closeMusicControl();LocalPlaybackService.detach(localObserver);generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();browseWorker.shutdownNow();artWorker.shutdownNow();super.onDestroy();
     }
     private void loadViews() {
         views.clear();
@@ -525,7 +537,9 @@ public final class MainActivity extends Activity {
         final HomeApi source=api; final int stamp=generation;
         Set<String> needed=new LinkedHashSet<>();
         if(showMusic&&music)needed.addAll(musicEntities);
-        else if(!views.isEmpty()){if(roomVisible()){addEntity(room().optString("state"),needed,false);addEntity(room().optString("selection"),needed,false);}entities(views.get(view).optJSONArray("cards"),needed,false,0);}
+        else if(!views.isEmpty()){if(roomVisible()){addEntity(room().optString("state"),needed,false);addEntity(room().optString("selection"),needed,false);}
+            RokuAdapter roku=rokuView();if(roku!=null){addEntity(roku.remote,needed,false);addEntity(roku.player,needed,false);}
+            entities(views.get(view).optJSONArray("cards"),needed,false,0);}
         loading=true;
         if(manual)setStatus("Refreshing Home Assistant…");
         coord.execute(()->{
@@ -565,7 +579,7 @@ public final class MainActivity extends Activity {
             if(c==null)continue;
             View rendered=card(c,depth+1);
             if(rendered==null)continue;
-            boolean full=cols==1||"heading".equals(c.optString("type"))||"vertical-stack".equals(c.optString("type"));
+            boolean full=cols==1||"heading".equals(c.optString("type"))||"vertical-stack".equals(c.optString("type"))||rokuCard(c)!=null;
             if(full){
                 if(row!=null&&pos<cols){while(pos++<cols)addWeighted(row,new View(this),8);}
                 row=null;pos=0;append(into,rendered,10);continue;
@@ -579,18 +593,107 @@ public final class MainActivity extends Activity {
     private LinearLayout surface() {
         LinearLayout p=vertical();p.setPadding(dp(13),dp(12),dp(13),dp(12));p.setBackground(box(panel,14,border));if(segmented()){GradientDrawable base=box(panel,14,border);GradientDrawable rail=box(accent,4,0);LayerDrawable layers=new LayerDrawable(new android.graphics.drawable.Drawable[]{base,rail});layers.setLayerWidth(1,dp(5));layers.setLayerGravity(1,Gravity.LEFT|Gravity.FILL_VERTICAL);p.setBackground(layers);}return p;
     }
+    private View compatibilityNotice(JSONObject c) {
+        LinearLayout p=surface();append(p,word(label(c.optString("name","Unsupported control"),100),15,text,true),0);
+        append(p,word(label(c.optString("heading","This feature is unavailable in the native app."),160),13,muted,false),4);return p;
+    }
+    private static final Set<String> STATUS_ATTRS=set("effect","brightness","rgb_color","color_temp_kelvin","color_mode","timestamp","valid","renderer_available","control_session","rendered_fixtures","recipe_ids","selected_scene_ids","selected_scene_labels","scene_labels","fixtures","scenes","sessions","turns","effects","lan","scene","updated","light_on","kelvin","color","r","g","b","source","media_title","media_artist","volume_level","unit_of_measurement");
+    private static Object statusValue(JSONObject source,JSONArray path) {
+        if(source==null)return null;
+        if(path==null)return source.optString("state","unknown");
+        if(path.length()==0||path.length()>3)return null;
+        Object at=attrs(source);
+        for(int i=0;i<path.length();i++){
+            String key=path.optString(i,"");if(!STATUS_ATTRS.contains(key)&&!key.matches("[0-9]{1,3}"))return null;
+            if(at instanceof JSONObject)at=((JSONObject)at).opt(key);
+            else if(at instanceof JSONArray&&key.matches("[0-9]{1,3}"))at=((JSONArray)at).opt(Integer.parseInt(key));
+            else return null;
+        }
+        return at==JSONObject.NULL?null:at;
+    }
+    private static double timestamp(Object value) {
+        if(value instanceof Number)return ((Number)value).doubleValue();
+        if(value instanceof String)try{return java.time.Instant.parse((String)value).toEpochMilli()/1000.0;}catch(Exception ignored){}
+        return Double.NaN;
+    }
+    private String reportedStatus(JSONObject r) {
+        JSONObject state=states.get(r.optString("entity"));if(!available(state))return "Unavailable";
+        JSONObject freshness=r.optJSONObject("freshness");
+        if(freshness!=null){double age=System.currentTimeMillis()/1000.0-timestamp(statusValue(state,freshness.optJSONArray("attribute")));int seconds=freshness.optInt("seconds",0);if(!Double.isFinite(age)||age<0||seconds<1||seconds>120||age>seconds)return "No fresh report";}
+        JSONObject membership=r.optJSONObject("membership");
+        if(membership!=null){Object a=statusValue(state,membership.optJSONArray("attribute"));int index=membership.optInt("index",-1);boolean found=false;if(a instanceof JSONArray&&index>=0&&index<=299){JSONArray values=(JSONArray)a;for(int i=0;i<Math.min(values.length(),300);i++)if(values.opt(i) instanceof Number&&values.optInt(i,-1)==index)found=true;}if(!found)return "Not reported active";}
+        Object value=statusValue(state,r.optJSONArray("attribute"));
+        if(value==null)return "Not reported";
+        String shown=String.valueOf(value);String lookup=r.optString("lookup","");
+        if(!lookup.isEmpty()&&manifest!=null){JSONObject lookups=manifest.optJSONObject("status_lookups"),mapping=lookups==null?null:lookups.optJSONObject(lookup);if(mapping!=null)shown=mapping.optString(shown,shown);}
+        if(value instanceof JSONObject)return "Not reported";
+        return label(shown,160);
+    }
+    private View statusCard(JSONObject c) {
+        LinearLayout p=surface();append(p,word(label(c.optString("name","Live status"),100),16,text,true),0);
+        JSONArray rows=c.optJSONArray("entities");if(rows==null)return p;
+        for(int i=0;i<Math.min(96,rows.length());i++){
+            JSONObject r=rows.optJSONObject(i);if(r==null||!HomeApi.entity(r.optString("entity")))continue;
+            LinearLayout line=horizontal();line.addView(word(label(r.optString("name","Reported state"),80),13,muted,false),new LinearLayout.LayoutParams(0,-2,1));
+            TextView value=word(reportedStatus(r),14,text,true);line.addView(value,new LinearLayout.LayoutParams(0,-2,2));append(p,line,6);fixtureUpdates.add(()->value.setText(reportedStatus(r)));
+        }
+        return p;
+    }
+    private boolean findSection(JSONObject c,String section){
+        if(c==null)return false;if(section.equals(c.optString("section_id")))return true;
+        JSONArray cards=c.optJSONArray("cards");if(cards!=null)for(int i=0;i<Math.min(cards.length(),300);i++)if(findSection(cards.optJSONObject(i),section))return true;
+        return findSection(c.optJSONObject("card"),section);
+    }
+    private int[] destination(JSONObject a){
+        if(a==null||!"navigate".equals(a.optString("kind")))return null;
+        String section=a.optString("section","");
+        for(int d=0;d<dashboards.size();d++){JSONObject dashboard=dashboards.get(d);if(!dashboard.optString("id").equals(a.optString("dashboard")))continue;JSONArray vs=dashboard.optJSONArray("views");if(vs==null)continue;
+            for(int v=0;v<vs.length();v++){JSONObject target=vs.optJSONObject(v);if(target==null||!target.optString("id").equals(a.optString("view")))continue;
+                if(section.isEmpty()||findSection(target,section))return new int[]{d,v};
+            }
+        }return null;
+    }
+    private void navigateLiteral(JSONObject a){
+        int[] dst=destination(a);if(dst==null)return;
+        showMusic=false;dash=dst[0];loadViews();view=dst[1];navigate();String section=a.optString("section","");
+        if(!section.isEmpty())scroll.post(()->{View target=scroll.findViewWithTag("haqt-section:"+section);if(target!=null){int[] loc=new int[2],origin=new int[2];target.getLocationInWindow(loc);scroll.getLocationInWindow(origin);scroll.smoothScrollTo(0,Math.max(0,scroll.getScrollY()+loc[1]-origin[1]));}});
+    }
+    private boolean reviewedScript(JSONObject a){
+        if(a==null||!"script".equals(a.optString("kind"))||!a.optBoolean("enabled")||!a.optBoolean("confirmation"))return false;
+        String service=a.optString("service","");if(!HomeApi.entity(service)||!service.startsWith("script.")||set("script.turn_on","script.turn_off","script.toggle","script.reload").contains(service))return false;
+        String canonical="{\"confirmation\":true,\"kind\":\"script\",\"service\":\""+service+"\"}";
+        try{byte[] bytes=java.security.MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));StringBuilder hex=new StringBuilder();for(byte b:bytes)hex.append(String.format(Locale.ROOT,"%02x",b&255));return hex.toString().equals(a.optString("review_id"));}catch(Exception ignored){return false;}
+    }
+    private boolean scriptPresent(JSONObject c,String service,int depth){
+        if(c==null||depth>12)return false;
+        JSONObject a=c.optJSONObject("tap_action");if(reviewedScript(a)&&service.equals(a.optString("service")))return true;
+        JSONArray cards=c.optJSONArray("cards");if(cards!=null)for(int i=0;i<Math.min(300,cards.length());i++)if(scriptPresent(cards.optJSONObject(i),service,depth+1))return true;
+        return scriptPresent(c.optJSONObject("card"),service,depth+1);
+    }
+    private boolean currentReviewedScript(String service){
+        if(showMusic||views.isEmpty()||view<0||view>=views.size())return false;return scriptPresent(views.get(view),service,0);
+    }
+    private View literalButton(JSONObject c){
+        JSONObject a=c.optJSONObject("tap_action");String kind=a==null?"none":a.optString("kind");String n=label(c.optString("name","Dashboard control"),100);
+        boolean script="script".equals(kind),nav="navigate".equals(kind),enabled=script?reviewedScript(a)&&api!=null:nav?destination(a)!=null:validateLiteral(a)!=null&&api!=null;
+        Button run=button(n,false,()->{if(nav)navigateLiteral(a);else if(script){if(reviewedScript(a)&&currentReviewedScript(a.optString("service")))confirmNative(n,a.optString("service"),new JSONObject());}else literal(a);});run.setEnabled(enabled);
+        if(enabled)return run;
+        LinearLayout p=surface();append(p,run,0);append(p,word(nav?"Navigation unavailable":api==null?"Connect to Home Assistant; action requires approval":"Action not reviewed or unavailable",12,muted,false),3);return p;
+    }
     private View card(JSONObject c,int depth) {
         if(depth>12)return null;
         String kind=c.optString("type"), e=c.optString("entity","");
         if(!TYPES.contains(kind))return null;
         switch(kind) {
             case "empty":return null;
+            case "notice":return compatibilityNotice(c);
+            case "status":return statusCard(c);
             case "heading":return word(label(c.optString("heading",c.optString("title","Section")),120),17,segmented()?accent:text,true);
             case "conditional":
                 JSONArray conditions=c.optJSONArray("conditions");JSONObject nested=c.optJSONObject("card");
                 return nested!=null&&conditions!=null&&conditions.length()>0&&conditionList(conditions,true,0)?card(nested,depth+1):null;
             case "vertical-stack":case "horizontal-stack":case "grid":{
-                LinearLayout list=vertical();String title=c.optString("title","");
+                LinearLayout list=vertical();String section=c.optString("section_id","");if(!section.isEmpty())list.setTag("haqt-section:"+section);String title=c.optString("title","");
                 if(!title.isEmpty()){append(list,word(label(segmented()?title.toUpperCase(Locale.ROOT):title,120),17,segmented()?highlight:text,true),0);if(segmented())append(list,band(),4);}
                 int max=getResources().getConfiguration().screenWidthDp>=700?3:getResources().getConfiguration().screenWidthDp>=460?2:1;
                 int n=kind.equals("vertical-stack")?1:kind.equals("horizontal-stack")?max:Math.max(1,Math.min(max,c.optInt("columns",max)));
@@ -607,9 +710,13 @@ public final class MainActivity extends Activity {
                 }
                 return p;
             }
-            case "media-control":return HomeApi.entity(e)&&"media_player".equals(domain(e))?player(e,c):null;
+            case "media-control": {
+                RokuAdapter roku=rokuCard(c);if(roku!=null)return rokuRemoteCard(roku,c);
+                return HomeApi.entity(e)&&"media_player".equals(domain(e))?player(e,c):null;
+            }
             default:
-                if(!HomeApi.entity(e))return null;
+                if("button".equals(kind)&&(!HomeApi.entity(e)||c.optJSONObject("tap_action")!=null&&set("script","navigate").contains(c.optJSONObject("tap_action").optString("kind"))))return literalButton(c);
+                if(!HomeApi.entity(e))return compatibilityNotice(c);
                 if("light".equals(domain(e))&&editableLight(c))return lightCard(c,e);
                 LinearLayout p=surface();
                 append(p,entityRow(c,e,true),0);
@@ -907,6 +1014,58 @@ public final class MainActivity extends Activity {
             JSONObject input=entityPayload(e);put(input,"option",values.get(n));invoke(domain(e)+".select_option",input,null);
         }).setNegativeButton("Cancel",null).show();
     }
+    private RokuAdapter rokuView(){
+        if(showMusic||dash<0||dash>=dashboards.size()||view<0||view>=views.size())return null;
+        return RokuAdapter.forView(manifest,dashboards.get(dash),views.get(view));
+    }
+    private RokuAdapter rokuCard(JSONObject c){
+        if(c==null||!"media-control".equals(c.optString("type")))return null;
+        RokuAdapter roku=rokuView();
+        return roku!=null&&roku.player.equals(c.optString("entity"))?roku:null;
+    }
+    private Button rokuButton(String title,String command,RokuAdapter roku,boolean enabled){
+        JSONObject payload=entityPayload(roku.remote);put(payload,"command",command);
+        Button b=button(title,false,()->invoke("remote.send_command",payload,null));
+        b.setEnabled(enabled);b.setMinHeight(dp(55));b.setContentDescription(title);return b;
+    }
+    private Button rokuPower(String title,String service,RokuAdapter roku,boolean enabled){
+        Button b=button(title,false,()->invoke(service,entityPayload(roku.remote),null));
+        b.setEnabled(enabled);b.setMinHeight(dp(50));b.setContentDescription(title);return b;
+    }
+    private void rokuRow(LinearLayout card,View... items){
+        LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
+        for(View v:items)addWeighted(row,v,6);append(card,row,6);
+    }
+    private View rokuRemoteCard(RokuAdapter roku,JSONObject cfg){
+        LinearLayout card=surface();JSONObject player=states.get(roku.player),remote=states.get(roku.remote),a=attrs(player);
+        boolean online=api!=null&&available(remote),awake=online&&!"off".equals(remote.optString("state"));
+        boolean playerOnline=api!=null&&available(player)&&!"off".equals(player.optString("state"));
+        append(card,word(name(cfg,roku.player),18,segmented()?highlight:text,true),0);
+        String source=a.optString("source","");
+        String statusText=display(player)+(source.isEmpty()?"":" • "+label(source,100));
+        append(card,word(statusText,14,muted,false),4);
+        if(!online)append(card,word("Remote unavailable • check the TV connection and refresh.",13,muted,false),4);
+        rokuRow(card,rokuPower("POWER ON","remote.turn_on",roku,online),rokuPower("POWER OFF","remote.turn_off",roku,online));
+        append(card,word("NAVIGATION",14,segmented()?accent:text,true),12);
+        rokuRow(card,rokuButton("Home","home",roku,awake),rokuButton("▲","up",roku,awake),rokuButton("Back","back",roku,awake));
+        rokuRow(card,rokuButton("◀","left",roku,awake),rokuButton("OK","select",roku,awake),rokuButton("▶","right",roku,awake));
+        rokuRow(card,rokuButton("Replay","replay",roku,awake),rokuButton("▼","down",roku,awake),rokuButton("Options","info",roku,awake));
+        append(card,word("PLAYBACK",14,segmented()?accent:text,true),12);
+        rokuRow(card,rokuButton("Rewind","reverse",roku,awake),rokuButton("Play / pause","play",roku,awake),rokuButton("Fast forward","forward",roku,awake));
+        append(card,word("VOLUME",14,segmented()?accent:text,true),12);
+        rokuRow(card,rokuButton("Vol −","volume_down",roku,awake),rokuButton("Mute","volume_mute",roku,awake),rokuButton("Vol +","volume_up",roku,awake));
+        List<String> sources=roku.sources(player);
+        Button choose=button("Choose input / app",false,()->{
+            List<String> live=roku.sources(states.get(roku.player));if(live.isEmpty())return;
+            new AlertDialog.Builder(this).setTitle("TV inputs and apps").setItems(live.toArray(new String[0]),(d,n)->{
+                JSONObject input=entityPayload(roku.player);put(input,"source",live.get(n));
+                invoke("media_player.select_source",input,null);
+            }).setNegativeButton("Cancel",null).show();
+        });
+        choose.setEnabled(playerOnline&&!sources.isEmpty());choose.setMinHeight(dp(50));append(card,choose,12);
+        if(sources.isEmpty())append(card,word("Inputs and apps appear when the TV reports its available sources.",12,muted,false),4);
+        return card;
+    }
     private View player(String e,JSONObject cfg) {
         LinearLayout card=surface();
         JSONObject s=states.get(e),a=attrs(s);String title=name(cfg,e);
@@ -1022,6 +1181,12 @@ public final class MainActivity extends Activity {
         });
     }
     private boolean allowedInvocation(String service,JSONObject p) {
+        if(RokuCommandPolicy.managedService(service)){
+            RokuAdapter roku=rokuView();if(roku==null)return false;
+            JSONObject state=states.get(service.startsWith("remote.")?roku.remote:roku.player);
+            if(!available(state))return false;
+            return roku.allows(service,p,states.get(roku.player));
+        }
         JSONObject r=room();
         if(r!=null&&roomVisible()&&p!=null&&HomeApi.entity(service)&&service.startsWith("script.")){
             if(service.equals(r.optString("return_script"))||service.equals(r.optString("all_on_script"))||service.equals(r.optString("all_off_script")))return p.length()==0;
@@ -1034,6 +1199,7 @@ public final class MainActivity extends Activity {
             int k=p.optInt("static_kelvin",-1),b=p.optInt("static_brightness",-1);
             return "apply".equals(command)&&p.length()==5&&rgb(p.optJSONArray("static_rgb"))!=null&&(k==0||k>=2000&&k<=9000&&k%100==0)&&b>=1&&b<=100;
         }
+        if(p!=null&&p.length()==0&&HomeApi.entity(service)&&service.startsWith("script.")&&currentReviewedScript(service))return true;
         if(p==null||(!LITERAL.contains(service)&&!NATIVE_ADDITIONS.contains(service)))return false;
         Iterator<String> keys=p.keys();
         while(keys.hasNext()){
@@ -1138,6 +1304,7 @@ public final class MainActivity extends Activity {
                 append(body,search,8);
                 if(maBrowseBusy&&maLibrary.length()>0)append(body,word("Refreshing results…",12,muted,false),2);
                 if(!maBrowseError.isEmpty())append(body,word(maBrowseError,12,muted,false),2);
+                if(!maBrowseNotice.isEmpty())append(body,word(maBrowseNotice,12,muted,false),2);
                 renderMusicItems(maLibrary,false);
                 if(!maSearching){
                 LinearLayout pages=horizontal();
@@ -1242,7 +1409,7 @@ public final class MainActivity extends Activity {
         final JSONObject collection=maCollection;
         final String type=maType,filter=maFilter,source=maSearchSource,searchType=maSearchType,artistTab=maArtistTab,artistSource=maArtistSource;
         final int offset=maOffset,position=scroll==null?0:scroll.getScrollY();
-        final JSONArray rows=maLibrary;
+        final JSONArray rows=maLibrary;final String notice=maBrowseNotice;
     }
     private void snapshotMusic(){
         if(maHistory.size()>=8)maHistory.removeLast();
@@ -1257,7 +1424,7 @@ public final class MainActivity extends Activity {
         if(maHistory.isEmpty())return;
         MusicLevel level=maHistory.pop();maGeneration++;maBusy=false;maBrowseGeneration++;maBrowseBusy=false;maBrowseError="";
         maSearching=level.searching;maQueueOpen=level.queue;maCollection=level.collection;
-        maType=level.type;maFilter=level.filter;maSearchSource=level.source;maSearchType=level.searchType;maArtistTab=level.artistTab;maArtistSource=level.artistSource;maOffset=level.offset;maLibrary=level.rows;
+        maType=level.type;maFilter=level.filter;maSearchSource=level.source;maSearchType=level.searchType;maArtistTab=level.artistTab;maArtistSource=level.artistSource;maOffset=level.offset;maLibrary=level.rows;maBrowseNotice=level.notice;
         maStatus="Restored previous music results";render(false);
         if(scroll!=null)scroll.post(()->scroll.scrollTo(0,level.position));
     }
@@ -1374,7 +1541,7 @@ public final class MainActivity extends Activity {
         LinearLayout cap=horizontal();TextView now=musicCaps("NOW PLAYING");cap.addView(now,new LinearLayout.LayoutParams(0,-2,1));
         Button output=musicPill(p==null?"Choose player":(maPlayer.equals(localDeviceId)?"This Device":label(p.optString("name","Player"),24))+"  ▾",false,()->chooseMusicPlayer());
         output.setContentDescription("Choose playback player");cap.addView(output,new LinearLayout.LayoutParams(-2,-2));append(deck,cap,0);
-        if(localDevice!=null||!localDeviceStatus.equals("This Device disabled"))append(deck,word(localDeviceStatus,12,muted,false),4);
+        if(localDeviceWanted||!localDeviceStatus.equals("This Device disabled"))append(deck,word(localDeviceStatus,12,muted,false),4);
         JSONObject current=maActiveQueue==null?null:maActiveQueue.optJSONObject("current_item");
         JSONObject media=current==null?(p==null?null:p.optJSONObject("current_media")):current.optJSONObject("media_item");
         if(media==null)media=current;
@@ -1628,9 +1795,9 @@ public final class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this).setTitle("Music Assistant player")
             .setSingleChoiceItems(captions,keys.indexOf(maPlayer),(d,n)->{
-                maPlayer=keys.get(n);requirePlayerChoice=false;resumeLocalSelection=false;maActiveQueue=null;maQueue=new JSONArray();d.dismiss();changeMusicView();
+                maPlayer=keys.get(n);LocalPlaybackService.setSelected(musicApi,!localDeviceId.isEmpty()&&maPlayer.equals(localDeviceId));requirePlayerChoice=false;resumeLocalSelection=false;maActiveQueue=null;maQueue=new JSONArray();d.dismiss();changeMusicView();
             }).setNegativeButton("Cancel",null)
-            .setNeutralButton(LocalDevice.supported()?(localDevice==null?"Enable Your Device for Playback":"Disable Your Device Playback"):"Local playback info",(d,n)->{
+            .setNeutralButton(LocalDevice.supported()?(!localDeviceWanted?"Enable Your Device for Playback":"Disable Your Device Playback"):"Local playback info",(d,n)->{
                 if(LocalDevice.supported())toggleLocalDevice();else new AlertDialog.Builder(this).setTitle("This Device").setMessage("Build HAQt with the optional Sendspin SDK to enable real phone playback. This lightweight build controls remote players only.").setPositiveButton("OK",null).show();
             }).show();
     }
@@ -1656,11 +1823,11 @@ public final class MainActivity extends Activity {
             }).setNegativeButton("Cancel",null).show();
     }
     private String musicPageKey(){return new JSONArray().put(maType).put(maSearchSource).put(maSearchType).put(maSearching).put(maFilter).put(maOffset).put(maCollection==null?"":maCollection.optString("provider")).put(maCollection==null?"":maCollection.optString("item_id")).put(maArtistTab).put(maArtistSource).toString();}
-    private void clearMusicPages(){maPageCache.clear();maArtistDetails.clear();maBrowseGeneration++;maBrowseBusy=false;maBrowseError="";lastMaPlayersRead=-1;}
+    private void clearMusicPages(){maPageCache.clear();maArtistDetails.clear();maBrowseGeneration++;maBrowseBusy=false;maBrowseError="";maBrowseNotice="";lastMaPlayersRead=-1;}
     private void changeMusicView(){
         maGeneration++;maBusy=false;maBrowseGeneration++;maBrowseBusy=false;maBrowseError="";
         MusicPage cached=maQueueOpen?null:maPageCache.get(musicPageKey());
-        if(!maQueueOpen)maLibrary=cached==null?new JSONArray():cached.rows;
+        if(!maQueueOpen){maLibrary=cached==null?new JSONArray():cached.rows;maBrowseNotice=cached==null?"":cached.notice;}
         // Explicit navigation should immediately show the new page, not keep
         // painting old artist results while a slow provider responds.
         if(!maQueueOpen)maBrowseBusy=cached==null;
@@ -1683,7 +1850,7 @@ public final class MainActivity extends Activity {
         maBrowseBusy=true;maBrowseError="";
         browseWorker.execute(()->{
             if(ticket!=maBrowseGeneration||api!=musicApi)return;
-            JSONArray rows=new JSONArray();String failure="";
+            JSONArray rows=new JSONArray();String failure="",notice="";
             try(MusicApi.Session connection=api.open()){
                 if(searching){
                     if(!filter.isEmpty()&&!filter.contains("://")){
@@ -1706,14 +1873,28 @@ public final class MainActivity extends Activity {
                     }
                     Object value=connection.call(command,args);
                     if(value instanceof JSONArray)rows=(JSONArray)value;else throw new java.io.IOException("Music listing unavailable.");
+                    // Spotify no longer exposes ARTIST_TRACKS (MA 2.11.2 intentionally returns
+                    // an empty list). Make one bounded artist-qualified search; do not enumerate
+                    // albums or substitute same-name artists. Saved library stays authoritative.
+                    if(artist&&"tracks".equals(artistTab)&&rows.length()==0){
+                        ArtistTrackSearch.Request fallback=ArtistTrackSearch.request(collection,identity,filter,offset);
+                        if(fallback!=null){
+                            Object response=connection.call("music/search",fallback.args());
+                            if(!(response instanceof JSONObject))throw new java.io.IOException("Artist catalog search unavailable.");
+                            rows=ArtistTrackSearch.rows((JSONObject)response,fallback);
+                            notice=rows.length()>0?"Spotify matching tracks • limited search results, not the full discography. Browse Albums for all available releases.":"No exact artist matches in Spotify's limited track search. Browse Albums for available releases.";
+                        }else if(offset==0&&"library".equals(identity.optString("provider"))){
+                            notice=filter.isEmpty()?"No saved tracks credited to this artist. Try Spotify catalog or Albums.":"No saved tracks match this filter.";
+                        }
+                    }
                 }
             }catch(Exception ex){failure="Could not load these music results. Tap Refresh to retry.";}
-            final JSONArray loaded=rows;final String error=failure;
+            final JSONArray loaded=rows;final String error=failure,viewNotice=notice;
             handler.post(()->{
                 if(isDestroyed()||ticket!=maBrowseGeneration||api!=musicApi||!key.equals(musicPageKey())||maQueueOpen)return;
                 maBrowseBusy=false;maBrowseError=error;
-                boolean changed=!maLibrary.toString().equals(loaded.toString())||maLibrary.length()==0||!error.isEmpty();
-                if(error.isEmpty()){maLibrary=loaded;maPageCache.put(key,new MusicPage(loaded));while(maPageCache.size()>12)maPageCache.remove(maPageCache.keySet().iterator().next());}
+                boolean changed=!maLibrary.toString().equals(loaded.toString())||maLibrary.length()==0||!error.isEmpty()||!maBrowseNotice.equals(viewNotice);
+                if(error.isEmpty()){maLibrary=loaded;maBrowseNotice=viewNotice;maPageCache.put(key,new MusicPage(loaded,viewNotice));while(maPageCache.size()>12)maPageCache.remove(maPageCache.keySet().iterator().next());}
                 if(showMusic&&changed)requestPassiveRender();
             });
             // Details enrich the already-published list, never block first paint.
@@ -1734,29 +1915,63 @@ public final class MainActivity extends Activity {
         });
     }
     private void toggleLocalDevice() {
-        if(localDevice!=null||localDeviceWanted){disableLocalDevice();changeMusicView();return;}
-        localDeviceWanted=true;startLocalDevice();
+        if(localDeviceWanted){disableLocalDevice();changeMusicView();return;}
+        if(musicApi==null||!active||!LocalDevice.supported())return;
+        new AlertDialog.Builder(this).setTitle("Enable This Device")
+            .setMessage("Keep this phone connected to Music Assistant while HAQt is minimized. A background playback notification will stay visible, with Stop / disable to disconnect this phone. This does not start music automatically.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Enable",(dialog,n)->requestLocalNotification()).show();
     }
-    private void startLocalDevice() {
-        final MusicApi selected=musicApi;if(selected==null||!active||!LocalDevice.supported())return;
-        try {
-            localDeviceStatus="Connecting This Device";localProtocolId="";localDeviceId="";registrationRetries=6;
-            final int localGeneration=++localDeviceGeneration;
-            localDevice=LocalDevice.create(this,selected.origin,selected.localPlayerToken(),
-                proof->{try{selected.approveLocalPairing(proof);}catch(Exception e){throw new IllegalStateException("Local pairing failed");}},
-                (state,id)->handler.post(()->{
-                    if(isDestroyed()||!active||localDevice==null||selected!=musicApi||localGeneration!=localDeviceGeneration)return;
-                    String previousProtocol=localProtocolId;localProtocolId=id==null?"":id;
-                    if(!previousProtocol.equals(localProtocolId)){
-                        clearConfirmedLocalDevice(true);registrationRetries=6;
-                    }
-                    if(localProtocolId.isEmpty()||state.startsWith("This Device could not start"))localDeviceStatus=state;
-                    else if(localDeviceId.isEmpty())localDeviceStatus="This Device connected; waiting for MA registration";
-                    // SDK transport status never replaces an already-confirmed server player status.
-                    if(showMusic){maGeneration++;maBusy=false;lastMaPlayersRead=-1;requestPassiveRender();refreshMusic(false);}
-                }));
+    private void requestLocalNotification(){
+        if(!active||musicApi==null)return;
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            pendingLocalEnable=true;
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},LOCAL_NOTIFICATION_PERMISSION);
+            return;
+        }
+        startLocalDevice();
+    }
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode!=LOCAL_NOTIFICATION_PERMISSION)return;
+        boolean wanted=pendingLocalEnable;pendingLocalEnable=false;
+        if(wanted&&active&&musicApi!=null&&grantResults.length>0&&grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startLocalDevice();
+        else if(wanted){localDeviceStatus="Notifications are required for visible background playback controls.";if(showMusic)requestPassiveRender();}
+    }
+    private void startLocalDevice(){
+        if(!active||musicApi==null||!LocalDevice.supported())return;
+        if(!LocalPlaybackService.notificationsAvailable(this)){
+            new AlertDialog.Builder(this).setTitle("Playback notifications disabled")
+                .setMessage("Allow HAQt playback notifications so the background player has a visible Stop / disable control.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Settings",(d,n)->{
+                    try{startActivity(new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception ignored){}
+                }).show();return;
+        }
+        if(!LocalPlaybackService.enable(this,musicApi)){
+            localDeviceStatus="This Device could not start background playback";
             if(showMusic)requestPassiveRender();
-        } catch(Exception | LinkageError e){disableLocalDevice();localDeviceStatus=LocalDeviceDiagnostics.failure("startup",e);if(showMusic)requestPassiveRender();}
+        }
+    }
+    private void observeLocalPlayback(LocalPlaybackLifetime.Snapshot snapshot){
+        if(!active||isDestroyed())return;
+        boolean wasWanted=localDeviceWanted;String oldProtocol=localProtocolId;
+        localDeviceWanted=snapshot.enabled;
+        if(!snapshot.enabled){
+            if(wasWanted||!localDeviceId.isEmpty()){clearConfirmedLocalDevice(false);maGeneration++;maBusy=false;lastMaPlayersRead=-1;}
+            localProtocolId="";registrationRetries=0;resumeLocalSelection=false;handler.removeCallbacks(localRegistrationRetry);
+            localDeviceStatus=snapshot.status;
+            if(showMusic&&wasWanted){requestPassiveRender();handler.postDelayed(()->{if(active&&showMusic)refreshMusic(false);},150);}
+            return;
+        }
+        if(snapshot.selectedLocal&&localDeviceId.isEmpty()){resumeLocalSelection=true;requirePlayerChoice=true;}
+        localProtocolId=snapshot.protocolId;
+        if(!oldProtocol.equals(localProtocolId)){clearConfirmedLocalDevice(true);registrationRetries=6;}
+        if(localProtocolId.isEmpty()||snapshot.status.startsWith("This Device could not start"))localDeviceStatus=snapshot.status;
+        else if(localDeviceId.isEmpty())localDeviceStatus="This Device connected; waiting for MA registration";
+        // Reattaching with the same verified protocol identity does not clear
+        // confirmed selection or trigger a fresh registration.
+        if(showMusic&&(!wasWanted||!oldProtocol.equals(localProtocolId)||localDeviceId.isEmpty())){
+            maGeneration++;maBusy=false;lastMaPlayersRead=-1;requestPassiveRender();refreshMusic(false);
+        }
     }
     private void clearConfirmedLocalDevice(boolean resume){
         String previous=localDeviceId;localDeviceId="";
@@ -1765,20 +1980,15 @@ public final class MainActivity extends Activity {
             if(previous.equals(maPlayer)){requirePlayerChoice=true;resumeLocalSelection=resume;maPlayer="";maActiveQueue=null;maQueue=new JSONArray();}
         }
     }
-    private void suspendLocalDevice(){
-        if(localDevice!=null){clearConfirmedLocalDevice(true);closeLocalTransport();localDeviceStatus="This Device reconnects when HAQt returns";}
-    }
-    private void closeLocalTransport(){
-        LocalDevice old=localDevice;localDevice=null;localProtocolId="";registrationRetries=0;localDeviceGeneration++;
-        handler.removeCallbacks(localRegistrationRetry);
-        if(old!=null){try{old.close();}catch(Exception | LinkageError e){LocalDeviceDiagnostics.failure("cleanup",e);}maGeneration++;maBusy=false;}
-    }
-    private void disableLocalDevice() {
-        localDeviceWanted=false;resumeLocalSelection=false;clearConfirmedLocalDevice(false);closeLocalTransport();localDeviceStatus="This Device disabled";
+    private void disableLocalDevice(){
+        pendingLocalEnable=false;
+        LocalPlaybackService.stop(this);
+        localDeviceWanted=false;resumeLocalSelection=false;clearConfirmedLocalDevice(false);
+        localProtocolId="";registrationRetries=0;handler.removeCallbacks(localRegistrationRetry);localDeviceStatus="This Device disabled";
     }
     private void retryLocalRegistration(){
         handler.removeCallbacks(localRegistrationRetry);
-        if(registrationRetries>0&&active&&showMusic&&localDevice!=null&&!localProtocolId.isEmpty()){
+        if(registrationRetries>0&&active&&showMusic&&localDeviceWanted&&!localProtocolId.isEmpty()){
             registrationRetries--;handler.postDelayed(localRegistrationRetry,1800);
         }
     }
@@ -1805,13 +2015,13 @@ public final class MainActivity extends Activity {
             save.setEnabled(false);hint.setText("Checking Music Assistant…");
             musicWorker.execute(()->{
                 String error=null;
-                try(MusicApi.Session session=next.open()){musicStore.save(next.origin,raw);}
+                try(MusicApi.Session session=next.open()){musicStore.save(next.origin,raw);LocalPlaybackService.stop(getApplicationContext());}
                 catch(Exception e){error=e instanceof java.io.IOException&&e.getMessage()!=null?e.getMessage():"Could not securely connect to Music Assistant.";}
                 final String finding=error;
                 handler.post(()->{
                     if(isDestroyed())return;
                     if(finding!=null){if(d.isShowing()){hint.setText(finding);save.setEnabled(true);}return;}
-                    disableLocalDevice();lastLocalCanonical="";musicApi=next;maPlayers.clear();maPlayer="";maQueue=new JSONArray();maLibrary=new JSONArray();maActiveQueue=null;
+                    closeMusicControl();disableLocalDevice();lastLocalCanonical="";musicApi=next;if(active)LocalPlaybackService.observe(musicApi,localObserver);maPlayers.clear();maPlayer="";maQueue=new JSONArray();maLibrary=new JSONArray();maActiveQueue=null;
                     maHistory.clear();maSearching=false;maBigNowPlaying=false;maCollection=null;clearMusicArt();clearMusicPages();maStatus="Music Assistant connected";token.setText("");d.dismiss();changeMusicView();
                 });
             });
@@ -1821,7 +2031,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Forget Music Assistant?")
             .setMessage("This only removes the saved connection from this phone. Revoke the token in Music Assistant if you want to disable it.")
             .setNegativeButton("Cancel",null).setPositiveButton("Forget",(d,n)->{
-                disableLocalDevice();lastLocalCanonical="";musicStore.forget();musicApi=null;maPlayers.clear();maPlayer="";maLibrary=new JSONArray();maQueue=new JSONArray();maActiveQueue=null;
+                closeMusicControl();disableLocalDevice();lastLocalCanonical="";musicStore.forget();musicApi=null;if(active)LocalPlaybackService.observe(null,localObserver);maPlayers.clear();maPlayer="";maLibrary=new JSONArray();maQueue=new JSONArray();maActiveQueue=null;
                 maHistory.clear();maSearching=false;maBigNowPlaying=false;maCollection=null;clearMusicArt();clearMusicPages();maStatus="Music Assistant isn’t connected";changeMusicView();
             }).show();
     }
@@ -1833,6 +2043,7 @@ public final class MainActivity extends Activity {
     private void refreshMusic(boolean force,boolean browseOnly) {
         MusicApi api=musicApi;
         if(api==null||!showMusic)return;
+        if(active)api.controlLane().warm();
         if(!maQueueOpen)refreshBrowse(force);
         if(maBusy)return;
         final int generation=maGeneration;final String oldPlayer=maPlayer,sdkId=localProtocolId,knownLocal=lastLocalCanonical,priorLocal=localDeviceId;
@@ -1902,7 +2113,7 @@ public final class MainActivity extends Activity {
                         if(!result.localCanonical.isEmpty())lastLocalCanonical=result.localCanonical;
                         if(result.localReady){
                             localDeviceId=result.localCanonical;localDeviceStatus="This Device ready";registrationRetries=0;handler.removeCallbacks(localRegistrationRetry);
-                            if(result.player.equals(localDeviceId)){requirePlayerChoice=false;resumeLocalSelection=false;}
+                            if(result.player.equals(localDeviceId)){requirePlayerChoice=false;resumeLocalSelection=false;LocalPlaybackService.setSelected(musicApi,true);}
                         }else if(!sdkId.isEmpty()){
                             clearConfirmedLocalDevice(true);
                             localDeviceStatus=result.localCanonical.isEmpty()?"This Device waiting for registration":"This Device registered but unavailable";
@@ -1940,18 +2151,47 @@ public final class MainActivity extends Activity {
         if(length>0&&maProgressBar!=null){maProgressBar.setMax((int)Math.min(Integer.MAX_VALUE,length));maProgressBar.setProgress((int)Math.min(length,Math.max(0,seconds)));}
         if(length>0&&maProgressText!=null)maProgressText.setText(musicTime(seconds)+"  /  "+musicTime(length));
     }
+    private boolean musicTargetStillSelected(String command,JSONObject args){
+        JSONObject selected=maPlayers.get(maPlayer);
+        return MusicTargetPolicy.matches(command,args.optString("player_id"),args.optString("queue_id"),maPlayer,
+            maActiveQueue==null?"":maActiveQueue.optString("queue_id"),selected!=null&&selected.optBoolean("available",false));
+    }
+    private void closeMusicControl(){
+        maCommandEpoch++;maCommandBusy=false;maReadbackAttempts=0;
+        handler.removeCallbacks(maCommandReadback);
+        MusicApi old=musicApi;if(old!=null)old.closeControl();
+    }
+    private void requestMusicReadback(){
+        // One authoritative, coalesced refresh after the latest command. If a
+        // catalog read already owns the old serial worker, wait briefly without
+        // blocking the control lane. The normal poll remains a fallback.
+        handler.removeCallbacks(maCommandReadback);
+        maReadbackAttempts=12;handler.postDelayed(maCommandReadback,150);
+    }
     private void actMusic(String command,JSONObject args) {
-        MusicApi api=musicApi;if(api==null||commandBusy)return;
-        commandBusy=true;setMusicStatus("Sending Music Assistant command…");
-        musicWorker.execute(()->{
-            String err=null;
-            try(MusicApi.Session s=api.open()){s.call(command,args);}catch(Exception ex){err=ex instanceof java.io.IOException&&ex.getMessage()!=null?ex.getMessage():"Music Assistant command failed.";}
-            final String result=err;
-            handler.post(()->{
-                if(isDestroyed())return;commandBusy=false;if(api!=musicApi)return;
-                setMusicStatus(result==null?"Music Assistant command sent":result);
-                if(result==null)handler.postDelayed(()->refreshMusic(false),500);
-            });
-        });
+        MusicApi api=musicApi;if(api==null||maCommandBusy)return;
+        if(!musicTargetStillSelected(command,args)){setMusicStatus("Playback player changed or is unavailable. Choose it again.");return;}
+        final int epoch=maCommandEpoch;
+        final String immutableArgs=args.toString(); // never retarget after the click
+        maCommandBusy=true;setMusicStatusRaw("Sending Music Assistant command…");
+        boolean queued=api.controlLane().execute(command,immutableArgs,result->handler.post(()->{
+            if(isDestroyed()||api!=musicApi||epoch!=maCommandEpoch)return;
+            maCommandBusy=false;
+            switch(result.status){
+                case ACCEPTED:
+                    setMusicStatusRaw("Music Assistant accepted command ("+result.elapsedMs+" ms)");
+                    requestMusicReadback();break;
+                case REJECTED:
+                    setMusicStatusRaw("Music Assistant rejected the command.");break;
+                case NOT_SENT:
+                    setMusicStatusRaw("Could not connect; command was not sent.");break;
+                case UNKNOWN:
+                    // Never retry a toggle after an uncertain send. Refresh actual
+                    // server playback state rather than briefly faking a new state.
+                    setMusicStatusRaw("Command outcome unconfirmed. Checking player…");
+                    requestMusicReadback();break;
+            }
+        }));
+        if(!queued){maCommandBusy=false;setMusicStatusRaw("Control connection closed; command was not sent.");}
     }
 }

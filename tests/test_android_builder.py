@@ -16,7 +16,8 @@ class TestBuilder(unittest.TestCase):
     def test_review_and_filter(self):
         m,r=export_dashboard(DOC,"Demo app","org.example.demo")
         validate_manifest(m)
-        self.assertEqual(sum(r["exported_cards"].values()),3)
+        self.assertEqual(sum(v for k,v in r["exported_cards"].items() if k!="notice"),3)
+        self.assertEqual(r["exported_cards"]["notice"],3)
         self.assertEqual(r["omitted"]["unsupported_custom_card"],1)
         self.assertEqual(r["omitted"]["unsupported_service"],1)
         self.assertEqual(r["omitted"]["unsupported_condition"],1)

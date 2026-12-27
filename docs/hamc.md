@@ -22,3 +22,7 @@ On the same development workstation with both assistants connected, the warmed u
 The Search station has a large query field, source chooser (Library, Spotify, Library + Spotify, or All providers), result type chooser, and artwork tiles labeled with media type/provider. Select an artist, album, track or playlist source to narrow the results; genre and radio results use the local Music Assistant library and genres open their mapped tracks. Search navigation preserves filters, selection and scroll position when returning from a collection. Search does not start playback.
 
 Choose a theme from the selector beside the player. The twelve presets are Midnight Blue, Crimson Glass, Obsidian, Aurora, Amethyst, Golden Dusk, Forest, Deep Ocean, Slate, Neon Violet, Copper and Rosewood. The choice is stored locally in HAMC settings only; selecting Midnight Blue restores the original look. No desktop compositor transparency, system DPI or ordinary HAQt styling is changed.
+
+## Artist detail
+
+Open an artist from search or a library result to see a responsive hero, server-provided biography and available artist photo gallery, album artwork grid, Tracks and Top tracks. Library and mapped Spotify catalog sources are explicit. Ranked top tracks use Music Assistant's actual top-track endpoint when available; unsupported Spotify artist track listings may use a bounded exact-credit matching search, labeled as a partial catalog result rather than a ranking. Back restores the prior collection/search context.

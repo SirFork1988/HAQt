@@ -5,6 +5,9 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ## Unreleased — desktop
 
 ### Added
+- Artist detail pages in ordinary desktop and HAMC with server-provided photo gallery, biography/metadata, image-backed albums, tracks, and real top-tracks endpoint where available. Saved Library and Spotify artist sources are explicit; bounded exact-credit fallback is not labeled ranked. Back preserves artist and search context.
+
+### Added
 - Dedicated HAMC advanced search station with Library/Spotify/Both or all-provider source and media-type filters, mapped genre tracks, source-labeled artwork tiles and preserved Back state.
 - Twelve locally persisted, independent HAMC presets, including Crimson Glass; Midnight Blue restores the initial theme.
 
@@ -17,6 +20,21 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
+
+## Android 0.1.6-alpha-local (version code 7) — 2026-12-27
+
+### Added
+- Opt-in Android foreground media playback service owns one Sendspin registration across Activity minimization, with persistent notification and explicit Stop action. No restart after process death or autoplay; device minimization/lock-screen still needs physical validation.
+- Dedicated authenticated control lane with warm connection, observed command acknowledgment time, and no retry of an uncertain mutation.
+- Native reviewed Roku remote adapter, scoped to a single view and exact remote/media entity: power, navigation, playback, volume steps/mute and live source choices.
+- Reviewed direct no-argument script actions on converted entity-less buttons, typed internal section navigation, status rows with literal attributes/freshness/membership/lookups, and explicit compatibility notices for unsupported custom card behavior.
+
+### Fixed
+- Spotify artists may not implement the direct artist-tracks API. If empty, use bounded Spotify catalog search with exact credited artist identity; never represent that partial list as a complete or ranked discography.
+- Preserve supported declarative custom-deck groups and literal read-only state rather than silently discarding them. No arbitrary JS, Jinja, shell, or guessed action execution.
+
+### Verification
+- Signed private v7 upgrade and synthetic direct Android build verified; combined Java and Python tests passed. Physical background playback, command timing, Roku commands, and converted custom actions require real-world test.
 
 ## Android 0.1.5-alpha-local (version code 6) — 2026-12-27
 

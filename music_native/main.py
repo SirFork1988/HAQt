@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButt
     QAbstractItemView,QHBoxLayout,QVBoxLayout,QGridLayout,QSplitter,QComboBox,QSlider,QDialog,QDialogButtonBox,QFormLayout,
     QCheckBox,QPlainTextEdit,QMessageBox,QFrame,QTabWidget,QSizePolicy,QInputDialog,QListWidgetItem,QScrollArea,QBoxLayout,QStyledItemDelegate,QStyle,QScroller)
 from .ma_api import *
+from .artist_browser import ArtistPanel, identity as artist_identity, spotify_identity, listing_query, fallback_query, matching_tracks
 from haqt.theme import normalize_theme,stylesheet,from_palette
 STYLE=stylesheet(normalize_theme(),media=True)
 class Separator(QWidget):
@@ -241,6 +242,7 @@ class Main(QMainWindow):
         self.setMinimumSize(0,0) if parent else self.setMinimumSize(320,500);self.resize(1320,810);self.compact=None
         self.players={};self.queues={};self.player_id="";self.current_queue={};self.hosts={};self.sections={};self.dj_status={}
         self.page="Playlists";self.offset=0;self.collection=None;self.library_generation=0;self.library_history=[]
+        self.artist_tab="Albums";self.artist_source="Saved library";self.artist_detail=None;self.artist_cache=OrderedDict()
         self.queue_generation=0;self.queue_offset=0;self.queue_id="";self.loading_players=False
         self.login=None;self._image_url=None;self._image_reply=None;self._now_playing=None
         self.net=QNetworkAccessManager(self)
@@ -274,6 +276,7 @@ class Main(QMainWindow):
         self.heading=label("Playlists","section");head.addWidget(self.heading,1)
         self.refresh=button("Refresh",self.load_library);head.addWidget(self.refresh);lv.addLayout(head)
         self.subtitle=label("Your server library • playlists are the default landing page","meta");self.subtitle.setWordWrap(True);lv.addWidget(self.subtitle)
+        self.artist_panel=ArtistPanel(self);lv.addWidget(self.artist_panel)
         filterrow=QHBoxLayout();self.filterrow=filterrow;self.search=QLineEdit();self.search.setPlaceholderText("Filter this library…");filterrow.addWidget(self.search,1)
         self.category=QComboBox();self.category.addItems(LIBRARIES);self.category.setCurrentText("Tracks");self.category.hide();filterrow.addWidget(self.category)
         self.find=button("Search",self.search_now);filterrow.addWidget(self.find);lv.addLayout(filterrow)
@@ -503,6 +506,7 @@ class Main(QMainWindow):
         pix=self._art_cache.get(self._image_url)
         if pix is not None:self.art.setPixmap(pix.scaled(self.art.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
         if self._now_playing is not None:self._now_playing.refresh_art()
+        self.artist_panel.refresh_photos()
     def request_art(self,url):
         if not url or url in self._art_pending:return
         if time.monotonic()-self._art_failed.get(url,-1000)<60:return
@@ -645,7 +649,7 @@ class Main(QMainWindow):
     def navigate(self,page):
         if not page:return
         self.search_timer.stop();self.library_history.clear()
-        self.page=page;self.collection=None;self.offset=0;self.search.blockSignals(True);self.search.clear();self.search.blockSignals(False)
+        self.page=page;self.collection=None;self.artist_detail=None;self.offset=0;self.search.blockSignals(True);self.search.clear();self.search.blockSignals(False)
         self.heading.setText(page);self.back.hide();self.category.setVisible(page=="Favorites");self.search_controls.setVisible(page=="Search")
         self.search.setPlaceholderText("Search artists, albums, tracks, playlists…" if page=="Search" else "Filter this library…")
         self.search.setEnabled(page not in ("Settings","AI Radio","Recently played"));self.find.setEnabled(self.search.isEnabled())
@@ -663,13 +667,40 @@ class Main(QMainWindow):
         if not self.api.authenticated:return
         self.library_generation+=1;g=self.library_generation
         self.subtitle.setText("Loading from Music Assistant…")
-        self.library_model.reset([])
+        self.library_model.reset([]);self.artist_panel.sync()
         def got(result):
             if g!=self.library_generation:return
             r=list(result or []) if isinstance(result,list) else []
             self.library_model.reset(r)
             self.subtitle.setText(f"{len(r)} items  •  "+(self.collection.get("name","Collection") if self.collection else self.page))
             self.page_label.setText(f"Page {self.offset//PAGE+1}");self.update_selection()
+        if self.collection and self.collection.get("media_type")=="artist":
+            item=self.collection;detail=self.artist_detail or item;tab=self.artist_tab;source=self.artist_source
+            offset=self.offset;query=self.search.text().strip()
+            cmd,args=listing_query(item,detail,source,tab,offset,PAGE,query)
+            def fail(_):
+                if g==self.library_generation:self.subtitle.setText("Artist results unavailable. Refresh to retry.");self.update_selection()
+            def artist_rows(result):
+                if g!=self.library_generation:return
+                if not isinstance(result,list):fail(None);return
+                if result or tab=="Albums" or offset:
+                    got(result)
+                    if not result:self.subtitle.setText("No albums on this page." if tab=="Albums" else "No tracks on this page.")
+                    return
+                fallback=fallback_query(item,detail,source,offset,query)
+                if fallback:
+                    request,ident=fallback
+                    def searched(response):
+                        if g!=self.library_generation:return
+                        if not isinstance(response,dict):fail(None);return
+                        rows=matching_tracks(response,ident);got(rows)
+                        label="Spotify matching tracks (not a ranked list)" if tab=="Top tracks" else "Spotify matching tracks"
+                        self.subtitle.setText(f"{label} · {len(rows)} exact artist matches · limited search; browse Albums for more." if rows else "No exact artist matches in Spotify's limited search; browse Albums for available releases.")
+                    self.api.call("music/search",request,searched,fail)
+                else:
+                    got([])
+                    self.subtitle.setText("No ranked top tracks available from this source." if tab=="Top tracks" else "No saved tracks credited to this artist; browse Albums or Spotify catalog." if source=="Saved library" else "No artist tracks available from this source.")
+            self.api.call(cmd,args,artist_rows,fail);return
         if self.collection:
             cmd,args=collection_query(self.collection,self.offset)
             if self.search.text().strip():args["search"]=self.search.text().strip()
@@ -709,6 +740,7 @@ class Main(QMainWindow):
         index=self.library.currentIndex()
         return {"page":self.page,"collection":self.collection,"offset":self.offset,
                 "query":self.search.text(),"category":self.category.currentText(),"source":self.search_source.currentText(),"media_type":self.search_type.currentText(),
+                "artist_tab":self.artist_tab,"artist_source":self.artist_source,"artist_detail":self.artist_detail,
                 "rows":list(self.library_model.rows),"heading":self.heading.text(),
                 "subtitle":self.subtitle.text(),"page_label":self.page_label.text(),
                 "row":index.row() if index.isValid() else -1,"column":index.column() if index.isValid() else 0,
@@ -719,7 +751,7 @@ class Main(QMainWindow):
         # Invalidate any in-flight child request so its response cannot replace the parent.
         self.library_generation+=1
         state=self.library_history.pop()
-        self.page=state["page"];self.collection=state["collection"];self.offset=state["offset"]
+        self.page=state["page"];self.collection=state["collection"];self.offset=state["offset"];self.artist_tab=state.get("artist_tab","Albums");self.artist_source=state.get("artist_source","Saved library");self.artist_detail=state.get("artist_detail")
         self.search.blockSignals(True);self.search.setText(state["query"]);self.search.blockSignals(False)
         self.category.blockSignals(True);self.category.setCurrentText(state["category"]);self.category.blockSignals(False)
         self.category.setVisible(self.page=="Favorites" and not self.collection)
@@ -732,7 +764,7 @@ class Main(QMainWindow):
             index=self.library_model.index(state["row"],state["column"])
             self.library.selectionModel().setCurrentIndex(index,QItemSelectionModel.SelectionFlag.ClearAndSelect|QItemSelectionModel.SelectionFlag.Rows)
         self.library.verticalScrollBar().setValue(state["scroll"])
-        self.update_selection()
+        self.artist_panel.sync();self.update_selection()
     def selected(self):
         i=self.library.currentIndex();return self.library_model.at(i.row()) if i.isValid() else {}
     def update_selection(self,*_):
@@ -753,8 +785,30 @@ class Main(QMainWindow):
         if x.get("media_type") in COLLECTIONS:
             self.search_timer.stop();self.library_history.append(self._library_snapshot())
             self.collection=x;self.offset=0;self.heading.setText(item_name(x));self.back.show();self.category.hide();self.search_controls.hide()
+            self.artist_tab="Albums";self.artist_detail=None;self.artist_source="Saved library"
+            if x.get("media_type")=="artist":
+                self.artist_detail=self.artist_cache.get(artist_identity(x),x)
+                if x.get("provider")!="library" or (self.page=="Search" and self.search_source.currentText()!="Library" and spotify_identity(self.artist_detail)):
+                    self.artist_source="Spotify catalog"
+                self.load_artist_detail(x)
             self.search.blockSignals(True);self.search.clear();self.search.blockSignals(False);self.search.setPlaceholderText("Filter this library…")
             self.load_library()
+    def load_artist_detail(self,item):
+        key=artist_identity(item)
+        if not all(key) or key in self.artist_cache:return
+        def got(detail):
+            if not isinstance(detail,dict):return
+            self.artist_cache[key]=detail;self.artist_cache.move_to_end(key)
+            while len(self.artist_cache)>12:self.artist_cache.popitem(last=False)
+            if self.collection and artist_identity(self.collection)==key and self.collection.get("media_type")=="artist":
+                self.artist_detail=detail;self.artist_panel.sync()
+        self.call("music/artists/get",{"item_id":key[1],"provider_instance_id_or_domain":key[0],"allow_update_metadata":False},got,quiet=True)
+    def choose_artist_tab(self,tab):
+        if not self.collection or self.collection.get("media_type")!="artist" or tab==self.artist_tab:return
+        self.search_timer.stop();self.artist_tab=tab;self.offset=0;self.search.blockSignals(True);self.search.clear();self.search.blockSignals(False);self.load_library()
+    def choose_artist_source(self,source):
+        if not self.collection or self.collection.get("media_type")!="artist" or source==self.artist_source:return
+        self.search_timer.stop();self.artist_source=source;self.offset=0;self.search.blockSignals(True);self.search.clear();self.search.blockSignals(False);self.load_library()
     def play_item(self,option,shuffle=None):
         x=self.selected()
         if x.get("media_type")=="genre" or not x.get("uri") or not self.current_player().get("available"):return self.note("Select playable media and an available player.")
@@ -805,7 +859,7 @@ class Main(QMainWindow):
         self.prev_page.setEnabled(authed and self.offset>0);self.next_page.setEnabled(authed and len(self.library_model.rows)>=PAGE and (self.collection or self.page not in ("Search","Recently played","AI Radio","Settings")))
         self.queue_prev.setEnabled(q and self.queue_offset>0);self.queue_next.setEnabled(q and self.queue_offset+QUEUE_PAGE<int(self.current_queue.get("items",0)))
         self.refresh.setEnabled(authed)
-        self.sync_now_playing()
+        self.artist_panel.sync();self.sync_now_playing()
     def open_big_picture(self):
         from .big_picture import open_big_picture
         return open_big_picture(self)

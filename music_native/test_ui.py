@@ -72,10 +72,10 @@ class TestUi(unittest.TestCase):
         artist={"name":"Mock Artist","media_type":"artist","item_id":"artist-1","provider":"library","uri":"library://artist/artist-1"}
         original_call=self.api.call
         def fixture_call(cmd,args=None,done=None,failed=None):
-            if cmd in ("music/search","music/artists/artist_tracks","music/albums/album_tracks"):
+            if cmd in ("music/search","music/artists/artist_albums","music/albums/album_tracks"):
                 self.api.commands.append((cmd,args))
                 if cmd=="music/search":done({"artists":[artist],"albums":[album]})
-                elif cmd=="music/artists/artist_tracks":done([album])
+                elif cmd=="music/artists/artist_albums":done([album])
                 else:done([])
                 return "mock-navigation"
             return original_call(cmd,args,done,failed)
