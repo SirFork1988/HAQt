@@ -11,6 +11,12 @@ import android.content.res.ColorStateList;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.SweepGradient;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.view.MotionEvent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
@@ -48,6 +54,11 @@ public final class MainActivity extends Activity {
     private final LinkedHashSet<String> musicEntities=new LinkedHashSet<>();
     private SecureStore store, musicStore;
     private volatile MusicApi musicApi;
+    private LocalDevice localDevice;
+    private volatile String localDeviceId="";
+    private int localDeviceGeneration=0;
+    private String localDeviceStatus="This Device disabled";
+    private boolean requirePlayerChoice=false;
     private final ExecutorService musicWorker=Executors.newSingleThreadExecutor();
     private final LinkedHashMap<String,JSONObject> maPlayers=new LinkedHashMap<>();
     private JSONArray maLibrary=new JSONArray(), maQueue=new JSONArray();
@@ -56,6 +67,13 @@ public final class MainActivity extends Activity {
     private String maPlayer="", maType="tracks", maFilter="", maStatus="Music Assistant isn’t connected";
     private int maOffset=0;
     private volatile int maGeneration=0;
+    private boolean maSearching=false, maBigNowPlaying=false;
+    private String maSearchSource="both";
+    private JSONObject maCollection;
+    private final ArrayDeque<MusicLevel> maHistory=new ArrayDeque<>();
+    private android.graphics.Bitmap maArtBitmap;
+    private String maArtKey="", maArtPending="";
+
     private static final int MA_PAGE=24;
     private volatile HomeApi api;
     private JSONObject manifest;
@@ -67,6 +85,7 @@ public final class MainActivity extends Activity {
     private LinearLayout root, body;
     private TextView connection;
     private int page, panel, field, text, muted, accent, onAccent, border, highlight, secondary;
+    private static final String ROOM="@room";
     private String expandedLight="";
     private final Map<String,LightDraft> drafts=new HashMap<>();
     private final List<Runnable> fixtureUpdates=new ArrayList<>();
@@ -133,6 +152,12 @@ public final class MainActivity extends Activity {
         }
         return super.dispatchKeyEvent(event);
     }
+    @Override public void onBackPressed(){
+        if(showMusic&&music&&maBigNowPlaying){maBigNowPlaying=false;render(false);return;}
+        if(showMusic&&music&&!maHistory.isEmpty()){backMusic();return;}
+        if(!expandedLight.isEmpty()){expandedLight="";drafts.clear();render(true);return;}
+        super.onBackPressed();
+    }
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b); b.putInt("dash",dash);b.putInt("view",view);b.putBoolean("music",showMusic);
     }
@@ -140,10 +165,10 @@ public final class MainActivity extends Activity {
         super.onStart();active=true;handler.removeCallbacks(poll);handler.post(poll);
     }
     @Override protected void onStop() {
-        active=false;handler.removeCallbacks(poll);super.onStop();
+        active=false;handler.removeCallbacks(poll);disableLocalDevice();super.onStop();
     }
     @Override protected void onDestroy() {
-        generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();super.onDestroy();
+        disableLocalDevice();generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();super.onDestroy();
     }
     private void loadViews() {
         views.clear();
@@ -310,6 +335,7 @@ public final class MainActivity extends Activity {
             if(subtabs.size()>1){if(segmented())stationButtons(body,subtabs);else addButtonStrip(body,subtabs);}
             JSONObject curr=views.get(view);
             append(body,word(label(curr.optString("title","Dashboard"),100),23,segmented()?highlight:text,true),15);if(segmented())append(body,band(),5);
+            if(roomVisible())append(body,roomCard(),8);
             JSONArray cards=curr.optJSONArray("cards");
             if(cards==null||cards.length()==0) append(body,word("No compatible cards in this view.",15,muted,false),10);
             else renderCards(body,cards,width>=700?2:1,0);
@@ -440,7 +466,7 @@ public final class MainActivity extends Activity {
         final HomeApi source=api; final int stamp=generation;
         Set<String> needed=new LinkedHashSet<>();
         if(showMusic&&music)needed.addAll(musicEntities);
-        else if(!views.isEmpty())entities(views.get(view).optJSONArray("cards"),needed,false,0);
+        else if(!views.isEmpty()){if(roomVisible()){addEntity(room().optString("state"),needed,false);addEntity(room().optString("selection"),needed,false);}entities(views.get(view).optJSONArray("cards"),needed,false,0);}
         loading=true;
         if(manual)setStatus("Refreshing Home Assistant…");
         coord.execute(()->{
@@ -614,6 +640,28 @@ public final class MainActivity extends Activity {
         return "default".equals(k)||"details".equals(k)||"toggle".equals(k);
     }
     private JSONObject adapter(){return manifest==null?null:manifest.optJSONObject("lighting_adapter");}
+    private JSONObject room(){JSONObject a=adapter();return a==null?null:a.optJSONObject("room");}
+    private boolean roomVisible(){
+        JSONObject r=room();
+        return r!=null&&!showMusic&&!views.isEmpty()&&!dashboards.isEmpty()&&r.optString("dashboard").equals(dashboards.get(dash).optString("id"))&&r.optString("view").equals(views.get(view).optString("id"));
+    }
+    private boolean isRoom(String e){return ROOM.equals(e)&&roomVisible();}
+    private String roomStatus(){
+        JSONObject st=room()==null?null:states.get(room().optString("state"));
+        return !available(st)?"Room status unavailable":"on".equals(st.optString("state"))?"STATIC OVERRIDE ACTIVE":"ROTATION ACTIVE";
+    }
+    private View roomCard(){
+        LinearLayout p=surface();
+        TextView title=word("ROOM LIGHTING",16,segmented()?highlight:text,true);append(p,title,0);
+        TextView state=word(roomStatus(),12,muted,true);append(p,state,3);fixtureUpdates.add(()->state.setText(roomStatus()));
+        LinearLayout power=horizontal();
+        addWeighted(power,button("ALL ON",true,()->invoke(room().optString("all_on_script"),new JSONObject(),null)),0);
+        addWeighted(power,button("ALL OFF",false,()->new AlertDialog.Builder(this).setTitle("Turn off all room lights?").setNegativeButton("Cancel",null).setPositiveButton("Turn off",(d,w)->invoke(room().optString("all_off_script"),new JSONObject(),null)).show()),6);append(p,power,6);
+        boolean open=ROOM.equals(expandedLight);
+        append(p,button(open?"SET STATIC COLOR  ▴":"SET STATIC COLOR  ▾",true,()->{if(open){expandedLight="";drafts.clear();}else{expandedLight=ROOM;drafts.clear();drafts.put(ROOM,initialLight(ROOM));}render(true);}),6);
+        if(open)lightControls(p,ROOM,drafts.computeIfAbsent(ROOM,this::initialLight));
+        return p;
+    }
     private boolean managed(String e){
         JSONObject a=adapter();if(a==null||!"haqt-static-v1".equals(a.optString("contract"))||!a.optString("script").startsWith("script.")||!HomeApi.entity(a.optString("script")))return false;
         JSONArray xs=a.optJSONArray("entities");if(xs==null||xs.length()>96)return false;
@@ -643,6 +691,13 @@ public final class MainActivity extends Activity {
     }
     private LightDraft initialLight(String e){
         JSONObject a=attrs(states.get(e));LightDraft d=new LightDraft();
+        if(isRoom(e)){
+            d.choice=1;JSONObject selected=states.get(room().optString("selection"));
+            try{JSONObject saved=new JSONObject(selected==null?"{}":selected.optString("state","{}"));int[] r=rgb(saved.optJSONArray("rgb"));if(r!=null)d.setRgb(r);
+                d.brightness=clamp(saved.optInt("brightness",100),1,100);int k=saved.optInt("kelvin",0);if(k>=2000&&k<=9000){d.choice=2;d.kelvin=Math.round(k/100f)*100;}
+            }catch(Exception ignored){}
+            return d;
+        }
         d.brightness=clamp((int)Math.round(a.optInt("brightness",255)*100d/255),1,100);
         int[] r=rgb(a.optJSONArray("rgb_color"));d.setRgb(r==null?new int[]{255,255,255}:r);
         d.kelvin=clamp(a.optInt("color_temp_kelvin",4000),1200,12000);
@@ -680,7 +735,7 @@ public final class MainActivity extends Activity {
         return p;
     }
     private interface IntUpdate {void change(int n);}
-    private void valueSlider(LinearLayout p,String title,String units,int min,int max,int step,int initial,int[] gradient,IntUpdate change){
+    private SeekBar valueSlider(LinearLayout p,String title,String units,int min,int max,int step,int initial,int[] gradient,IntUpdate change){
         TextView label=word(title+"  •  "+initial+units,13,segmented()?highlight:text,true);append(p,label,7);
         LinearLayout r=horizontal();SeekBar slider=new SeekBar(this);slider.setMax(Math.max(1,(max-min)/step));slider.setProgress(clamp(Math.round((initial-min)/(float)step),0,slider.getMax()));
         slider.setMinimumHeight(dp(48));slider.setContentDescription(title);slider.setProgressTintList(ColorStateList.valueOf(highlight));slider.setThumbTintList(ColorStateList.valueOf(accent));
@@ -691,10 +746,32 @@ public final class MainActivity extends Activity {
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int n,boolean fromUser){int value=min+n*step;label.setText(title+"  •  "+value+units);change.change(value);}});
         Button minus=button("−",false,()->slider.setProgress(slider.getProgress()-1));minus.setContentDescription("Decrease "+title);
         Button plus=button("+",false,()->slider.setProgress(slider.getProgress()+1));plus.setContentDescription("Increase "+title);
-        r.addView(minus,new LinearLayout.LayoutParams(dp(48),-2));r.addView(slider,new LinearLayout.LayoutParams(0,-2,1));r.addView(plus,new LinearLayout.LayoutParams(dp(48),-2));append(p,r,1);
+        r.addView(minus,new LinearLayout.LayoutParams(dp(48),-2));r.addView(slider,new LinearLayout.LayoutParams(0,-2,1));r.addView(plus,new LinearLayout.LayoutParams(dp(48),-2));append(p,r,1);return slider;
+    }
+    private interface WheelUpdate {void color(int hue,int saturation);}
+    private static final class ColorWheel extends View {
+        private final LightDraft d;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);WheelUpdate onColor;
+        ColorWheel(android.content.Context c,LightDraft d){super(c);this.d=d;setFocusable(true);setContentDescription("Color wheel. Use hue and saturation sliders for accessible adjustment.");}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);float x=getWidth()/2f,y=getHeight()/2f,r=Math.max(1,Math.min(x,y)-10);
+            paint.setShader(new SweepGradient(x,y,new int[]{Color.RED,Color.YELLOW,Color.GREEN,Color.CYAN,Color.BLUE,Color.MAGENTA,Color.RED},null));paint.setStyle(Paint.Style.FILL);canvas.drawCircle(x,y,r,paint);
+            paint.setShader(new RadialGradient(x,y,r,new int[]{Color.WHITE,0x00ffffff},null,Shader.TileMode.CLAMP));canvas.drawCircle(x,y,r,paint);paint.setShader(null);
+            double angle=Math.toRadians(d.hue);float sx=x+(float)Math.cos(angle)*r*d.sat/100f,sy=y+(float)Math.sin(angle)*r*d.sat/100f;
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(5);paint.setColor(Color.BLACK);canvas.drawCircle(sx,sy,9,paint);paint.setStrokeWidth(3);paint.setColor(Color.WHITE);canvas.drawCircle(sx,sy,9,paint);paint.setStyle(Paint.Style.FILL);
+        }
+        @Override public boolean onTouchEvent(MotionEvent event){
+            int action=event.getActionMasked();if(action==MotionEvent.ACTION_CANCEL){getParent().requestDisallowInterceptTouchEvent(false);return true;}
+            if(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_MOVE&&action!=MotionEvent.ACTION_UP)return true;
+            if(action==MotionEvent.ACTION_DOWN)getParent().requestDisallowInterceptTouchEvent(true);
+            float x=event.getX()-getWidth()/2f,y=event.getY()-getHeight()/2f,r=Math.max(1,Math.min(getWidth(),getHeight())/2f-10);
+            int hue=((int)Math.round(Math.toDegrees(Math.atan2(y,x)))+360)%360,sat=clamp((int)Math.round(Math.hypot(x,y)*100/r),0,100);
+            if(onColor!=null)onColor.color(hue,sat);
+            if(action==MotionEvent.ACTION_UP){getParent().requestDisallowInterceptTouchEvent(false);performClick();}return true;
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
     }
     private void lightControls(LinearLayout p,String e,LightDraft d){
-        JSONObject a=attrs(states.get(e));boolean own=managed(e);
+        JSONObject a=attrs(states.get(e));boolean roomTarget=isRoom(e),own=managed(e)||roomTarget;
         boolean color=own||mode(a,"rgb","rgbw","rgbww","hs","xy"),white=own||mode(a,"color_temp"),bright=own||hasColorMode(a)||a.has("brightness");
         int lo=own?2000:clamp(a.optInt("min_color_temp_kelvin",2000),1200,12000);
         int hi=own?9000:clamp(a.optInt("max_color_temp_kelvin",6500),1200,12000);
@@ -703,7 +780,7 @@ public final class MainActivity extends Activity {
         if(d.choice==2)d.kelvin=own?clamp(Math.round(d.kelvin/100f)*100,lo,hi):clamp(d.kelvin,lo,hi);
         if(own&&d.choice==0)d.choice=1;
         View swatch=new View(this);TextView swatchInfo=word("",13,text,true);
-        Runnable preview=()->{int[] c=d.choice==2?whiteRgb(d.kelvin):d.color();int v=Color.rgb(c[0]*d.brightness/100,c[1]*d.brightness/100,c[2]*d.brightness/100);swatch.setBackground(box(v,14,border));swatchInfo.setText(d.choice==2?d.kelvin+" K":String.format(Locale.ROOT,"#%02X%02X%02X",c[0],c[1],c[2]));};
+        Runnable preview=()->{int[] c=d.choice==2?whiteRgb(d.kelvin):d.color();int v=Color.rgb(c[0]*d.brightness/100,c[1]*d.brightness/100,c[2]*d.brightness/100);swatch.setBackground(box(v,14,border));swatchInfo.setText(d.choice==2?d.kelvin+" K":"Hue "+d.hue+"°  •  "+d.sat+"%");};
         if(color||white){LinearLayout previewRow=horizontal();previewRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(42),1));LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-2,-2);sl.setMarginStart(dp(10));previewRow.addView(swatchInfo,sl);append(p,previewRow,7);preview.run();}
         if(color||white){
             ArrayList<Button> choices=new ArrayList<>();
@@ -713,13 +790,17 @@ public final class MainActivity extends Activity {
             LinearLayout r=horizontal();for(Button b:choices)addWeighted(r,b,4);append(p,r,6);
         }
         if(d.choice==1&&color){
-            valueSlider(p,"Hue","°",0,359,1,d.hue,new int[]{Color.RED,Color.YELLOW,Color.GREEN,Color.CYAN,Color.BLUE,Color.MAGENTA,Color.RED},n->{d.exactRgb=null;d.hue=n;preview.run();});
-            valueSlider(p,"Saturation","%",0,100,1,d.sat,null,n->{d.exactRgb=null;d.sat=n;preview.run();});
+            ColorWheel wheel=new ColorWheel(this,d);
+            LinearLayout wheelRow=horizontal();wheelRow.setGravity(Gravity.CENTER);
+            int wheelSize=Math.min(230,Math.max(150,getResources().getConfiguration().screenWidthDp-76));
+            wheelRow.addView(wheel,new LinearLayout.LayoutParams(dp(wheelSize),dp(wheelSize)));append(p,wheelRow,6);
+            SeekBar hue=valueSlider(p,"Hue","°",0,359,1,d.hue,new int[]{Color.RED,Color.YELLOW,Color.GREEN,Color.CYAN,Color.BLUE,Color.MAGENTA,Color.RED},n->{d.exactRgb=null;d.hue=n;preview.run();wheel.invalidate();});
+            SeekBar sat=valueSlider(p,"Saturation","%",0,100,1,d.sat,null,n->{d.exactRgb=null;d.sat=n;preview.run();wheel.invalidate();});
+            wheel.onColor=(h,ss)->{d.exactRgb=null;d.hue=h;d.sat=ss;hue.setProgress(h);sat.setProgress(ss);preview.run();wheel.invalidate();};
             LinearLayout presets=horizontal();for(int preset:new int[]{Color.RED,Color.GREEN,Color.BLUE,Color.MAGENTA,Color.YELLOW,Color.WHITE}){
                 View v=new View(this);v.setBackground(box(preset,9,border));v.setContentDescription(String.format(Locale.ROOT,"Color #%06X",preset&0xffffff));v.setMinimumHeight(dp(48));
                 v.setOnClickListener(w->{d.setRgb(new int[]{Color.red(preset),Color.green(preset),Color.blue(preset)});render(true);});addWeighted(presets,v,6);
             }append(p,presets,6);
-            append(p,button("Enter hex color",false,()->{EditText input=new EditText(this);input.setSingleLine(true);input.setText(swatchInfo.getText());new AlertDialog.Builder(this).setTitle("Hex color #RRGGBB").setView(input).setPositiveButton("Set",(di,w)->{String val=input.getText().toString().trim();if(val.matches("#[0-9a-fA-F]{6}")){int c=Color.parseColor(val);d.setRgb(new int[]{Color.red(c),Color.green(c),Color.blue(c)});render(true);}else Toast.makeText(this,"Enter a valid #RRGGBB color",Toast.LENGTH_SHORT).show();}).setNegativeButton("Cancel",null).show();}),5);
         }else if(d.choice==2&&white){
             final int start=lo,end=hi;int step=own?100:Math.max(1,(hi-lo)/100);
             valueSlider(p,"White temperature"," K",start,end,step,d.kelvin,new int[]{0xffff8b1a,0xfffff8ef,0xffa5c6ff},n->{d.kelvin=n;preview.run();});
@@ -728,12 +809,15 @@ public final class MainActivity extends Activity {
         if(bright)valueSlider(p,"Brightness","%",1,100,1,d.brightness,null,n->{d.brightness=n;preview.run();});
         if(!own&&(a.optInt("supported_features",0)&32)!=0)valueSlider(p,"Transition"," s",0,30,1,d.transition,null,n->d.transition=n);
         append(p,button(own?"APPLY STATIC COLOR":"Apply settings",true,()->applyLight(e,d)),7);
-        if(own)append(p,button("RETURN TO ROTATION",false,()->{JSONObject data=new JSONObject();put(data,"command","return");put(data,"fixture_entity",e);invoke(adapter().optString("script"),data,null);}),5);
+        if(roomTarget)append(p,button("SWITCH TO REGULAR MODE",false,()->invoke(room().optString("return_script"),new JSONObject(),null)),5);
+        else if(own)append(p,button("RETURN TO ROTATION",false,()->{JSONObject data=new JSONObject();put(data,"command","return");put(data,"fixture_entity",e);invoke(adapter().optString("script"),data,null);}),5);
         else if(a.optJSONArray("effect_list")!=null&&a.optJSONArray("effect_list").length()>0)append(p,button("Native effects",false,()->chooseLightEffect(e)),5);
         append(p,button("Collapse",false,()->{expandedLight="";drafts.remove(e);render(true);}),4);
     }
     private void applyLight(String e,LightDraft d){
-        JSONObject state=states.get(e);if(!available(state))return;JSONObject a=attrs(state),data;
+        JSONObject state=states.get(e);
+        if(isRoom(e)){JSONObject data=new JSONObject();put(data,"command","white_on");put(data,"static_rgb",arr(d.choice==2?whiteRgb(d.kelvin):d.color()));put(data,"static_kelvin",d.choice==2?clamp(d.kelvin,2000,9000):0);put(data,"static_brightness",d.brightness);invoke(room().optString("apply_script"),data,null);return;}
+        if(!available(state))return;JSONObject a=attrs(state),data;
         if(managed(e)){data=new JSONObject();put(data,"command","apply");put(data,"fixture_entity",e);put(data,"static_rgb",arr(d.choice==2?whiteRgb(d.kelvin):d.color()));put(data,"static_kelvin",d.choice==2?clamp(d.kelvin,2000,9000):0);put(data,"static_brightness",d.brightness);invoke(adapter().optString("script"),data,null);return;}
         data=entityPayload(e);if(hasColorMode(a)||a.has("brightness"))put(data,"brightness_pct",d.brightness);
         if(d.choice==1&&mode(a,"rgb","rgbw","rgbww","hs","xy"))put(data,"rgb_color",arr(d.color()));
@@ -879,6 +963,11 @@ public final class MainActivity extends Activity {
         });
     }
     private boolean allowedInvocation(String service,JSONObject p) {
+        JSONObject r=room();
+        if(r!=null&&roomVisible()&&p!=null&&HomeApi.entity(service)&&service.startsWith("script.")){
+            if(service.equals(r.optString("return_script"))||service.equals(r.optString("all_on_script"))||service.equals(r.optString("all_off_script")))return p.length()==0;
+            if(service.equals(r.optString("apply_script"))){int k=p.optInt("static_kelvin",-1),b=p.optInt("static_brightness",-1);return p.length()==4&&"white_on".equals(p.optString("command"))&&rgb(p.optJSONArray("static_rgb"))!=null&&(k==0||k>=2000&&k<=9000&&k%100==0)&&b>=1&&b<=100;}
+        }
         JSONObject adapter=adapter();
         if(adapter!=null&&service.equals(adapter.optString("script"))&&p!=null&&managed(p.optString("fixture_entity"))){
             String command=p.optString("command");
@@ -939,16 +1028,24 @@ public final class MainActivity extends Activity {
             append(welcome,musicPill("Connect Music Assistant",true,()->connectMusic()),12);
             append(body,welcome,12);
         }else{
+            append(body,musicPill(maBigNowPlaying?"‹ Back to library":"Open Now Playing  ›",true,()->{
+                maBigNowPlaying=!maBigNowPlaying;render(false);
+            }),8);
             append(body,musicDeck(),12);
+            if(maBigNowPlaying){
+                append(body,musicQueueSettings(),12);
+                return;
+            }
             LinearLayout libraryHeader=horizontal();
             LinearLayout heading2=vertical();
-            append(heading2,musicCaps(maQueueOpen?"UP NEXT":"YOUR LIBRARY"),0);
-            append(heading2,word(maQueueOpen?"Playback queue":musicLibraryLabel(),22,text,true),2);
+            append(heading2,musicCaps(maQueueOpen?"UP NEXT":maSearching?"SEARCH RESULTS":"YOUR LIBRARY"),0);
+            append(heading2,word(maQueueOpen?"Playback queue":maCollection!=null?label(maCollection.optString("name","Collection"),55):maSearching?"Search music":musicLibraryLabel(),22,text,true),2);
             libraryHeader.addView(heading2,new LinearLayout.LayoutParams(0,-2,1));
             Button refresh=musicPill("↻",false,()->refreshMusic(true));refresh.setContentDescription("Refresh music library and player");
             libraryHeader.addView(refresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
             append(body,libraryHeader,18);
 
+            if(!maHistory.isEmpty())append(body,musicPill("‹ Back to previous results",false,()->backMusic()),7);
             LinearLayout routes=vertical();
             String[] labels={"Tracks","Albums","Artists","Playlists","Radio","Queue"};
             String[] ids={"tracks","albums","artists","playlists","radios","queue"};
@@ -958,7 +1055,8 @@ public final class MainActivity extends Activity {
             for(int i=0;i<ids.length;i++){
                 if(i%cols==0){row=horizontal();append(routes,row,6);}
                 final String id=ids[i]; final boolean queue=id.equals("queue");
-                Button tab=musicPill(labels[i],queue?maQueueOpen:!maQueueOpen&&id.equals(maType),()->{
+                Button tab=musicPill(labels[i],queue?maQueueOpen:!maQueueOpen&&!maSearching&&maCollection==null&&id.equals(maType),()->{
+                    maHistory.clear();maCollection=null;maSearching=false;maFilter="";
                     if(queue){maQueueOpen=true;maQueue=new JSONArray();}
                     else {maType=id;maOffset=0;maQueueOpen=false;maLibrary=new JSONArray();}
                     changeMusicView();
@@ -967,8 +1065,10 @@ public final class MainActivity extends Activity {
             }
             append(body,routes,8);
             if(!maQueueOpen){
+                append(body,musicPill(maSearching?"Search in "+musicSearchLabel():"Search Library & Spotify",true,()->globalMusicSearch()),8);
+                if(maSearching)append(body,word("Source: "+musicSearchLabel(),12,muted,false),4);
                 LinearLayout search=horizontal();
-                Button filter=musicPill(maFilter.isEmpty()?"⌕  Search "+musicLibraryLabel().toLowerCase(Locale.ROOT):"⌕  "+label(maFilter,38),false,()->musicFilter());
+                Button filter=musicPill(maFilter.isEmpty()?"⌕  Filter "+musicLibraryLabel().toLowerCase(Locale.ROOT):"⌕  "+label(maFilter,38),false,()->{if(maSearching)globalMusicSearch();else musicFilter();});
                 search.addView(filter,new LinearLayout.LayoutParams(0,-2,1));
                 if(!maFilter.isEmpty()){
                     Button clear=musicPill("×",false,()->{maFilter="";maOffset=0;maLibrary=new JSONArray();changeMusicView();});
@@ -977,6 +1077,7 @@ public final class MainActivity extends Activity {
                 }
                 append(body,search,8);
                 renderMusicItems(maLibrary,false);
+                if(!maSearching){
                 LinearLayout pages=horizontal();
                 Button prev=musicPill("‹ Previous",false,()->{maOffset=Math.max(0,maOffset-MA_PAGE);changeMusicView();});
                 prev.setEnabled(maOffset>0);addWeighted(pages,prev,0);
@@ -984,6 +1085,7 @@ public final class MainActivity extends Activity {
                 addWeighted(pages,pageNumber,6);
                 Button next=musicPill("Next ›",false,()->{maOffset+=MA_PAGE;changeMusicView();});next.setEnabled(maLibrary.length()>=MA_PAGE);
                 addWeighted(pages,next,6);append(body,pages,8);
+                }else append(body,word("Up to 12 results per category; refine your query for more.",12,muted,false),7);
             } else renderMusicItems(maQueue,true);
         }
         // HA-integrated players are deliberately secondary, not interleaved with the direct MA library.
@@ -994,6 +1096,101 @@ public final class MainActivity extends Activity {
             append(body,more,18);
             if(maShowHomePlayers)for(String e:musicEntities)if(HomeApi.entity(e)&&"media_player".equals(domain(e)))append(body,player(e,null),8);
         }
+    }
+    private String musicSearchLabel(){return "spotify".equals(maSearchSource)?"Spotify":"library".equals(maSearchSource)?"Library":"Library + Spotify";}
+    private static String collectionCommand(JSONObject o){
+        if(o==null||!o.has("item_id")||o.optString("provider","").isEmpty())return null;
+        switch(o.optString("media_type","")){
+            case "album":return "music/albums/album_tracks";
+            case "artist":return "music/artists/artist_tracks";
+            case "playlist":return "music/playlists/playlist_tracks";
+            default:return null;
+        }
+    }
+    private final class MusicLevel{
+        final boolean searching=maSearching, queue=maQueueOpen;
+        final JSONObject collection=maCollection;
+        final String type=maType,filter=maFilter,source=maSearchSource;
+        final int offset=maOffset,position=scroll==null?0:scroll.getScrollY();
+        final JSONArray rows=maLibrary;
+    }
+    private void snapshotMusic(){
+        if(maHistory.size()>=8)maHistory.removeLast();
+        maHistory.push(new MusicLevel());
+    }
+    private void openMusic(JSONObject item){
+        if(collectionCommand(item)==null)return;
+        snapshotMusic();maCollection=item;maSearching=false;maQueueOpen=false;
+        maOffset=0;maFilter="";maLibrary=new JSONArray();changeMusicView();
+    }
+    private void backMusic(){
+        if(maHistory.isEmpty())return;
+        MusicLevel level=maHistory.pop();maGeneration++;maBusy=false;
+        maSearching=level.searching;maQueueOpen=level.queue;maCollection=level.collection;
+        maType=level.type;maFilter=level.filter;maSearchSource=level.source;maOffset=level.offset;maLibrary=level.rows;
+        maStatus="Restored previous music results";render(false);
+        if(scroll!=null)scroll.post(()->scroll.scrollTo(0,level.position));
+    }
+    private void globalMusicSearch(){
+        LinearLayout panel=vertical();panel.setPadding(dp(20),dp(5),dp(20),dp(5));
+        EditText query=new EditText(this);query.setHint("Artist, album, playlist or track");query.setSingleLine(true);
+        query.setText(maSearching?maFilter:"");
+        RadioGroup sources=new RadioGroup(this);sources.setOrientation(RadioGroup.VERTICAL);
+        String[] names={"Library + Spotify","Library only","Spotify only"},ids={"both","library","spotify"};
+        int[] viewIds={View.generateViewId(),View.generateViewId(),View.generateViewId()};
+        for(int i=0;i<3;i++){RadioButton choice=new RadioButton(this);choice.setId(viewIds[i]);choice.setText(names[i]);sources.addView(choice);if(ids[i].equals(maSearchSource))sources.check(viewIds[i]);}
+        append(panel,query,6);append(panel,sources,5);
+        new AlertDialog.Builder(this).setTitle("Search music").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Search",(dialog,n)->{
+            String text=query.getText().toString().trim();if(text.isEmpty())return;
+            // Accept plain search text, not URLs which MA can otherwise resolve into arbitrary sources.
+            if(text.contains("://")){Toast.makeText(this,"Enter a title or artist instead of a URL.",Toast.LENGTH_LONG).show();return;}
+            snapshotMusic();maCollection=null;maQueueOpen=false;maSearching=true;maOffset=0;maFilter=label(text,120);maLibrary=new JSONArray();
+            for(int i=0;i<3;i++)if(sources.getCheckedRadioButtonId()==viewIds[i])maSearchSource=ids[i];
+            changeMusicView();
+        }).show();
+    }
+    private static String artworkProxy(JSONObject item){
+        if(item==null)return "";
+        ArrayList<JSONObject> images=new ArrayList<>();
+        if(item.optJSONObject("image")!=null)images.add(item.optJSONObject("image"));
+        JSONObject metadata=item.optJSONObject("metadata");
+        JSONArray nested=metadata==null?null:metadata.optJSONArray("images");
+        if(nested!=null)for(int i=0;i<Math.min(12,nested.length());i++)if(nested.optJSONObject(i)!=null)images.add(nested.optJSONObject(i));
+        for(JSONObject image:images){
+            String key=image.optString("proxy_id","");if(key.matches("[a-fA-F0-9]{64}"))return key;
+        }
+        return "";
+    }
+    private void loadMusicArt(JSONObject item,ImageView image){
+        MusicApi api=musicApi;String proxy=artworkProxy(item);
+        if(api==null||proxy.isEmpty())return;
+        final String key=api.origin+"/"+proxy;
+        if(key.equals(maArtKey)){
+            if(maArtBitmap!=null){image.setImageBitmap(maArtBitmap);image.setVisibility(View.VISIBLE);}return;
+        }
+        if(key.equals(maArtPending))return;
+        maArtPending=key;
+        reads.execute(()->{
+            android.graphics.Bitmap bitmap=null;
+            javax.net.ssl.HttpsURLConnection request=null;
+            try {
+                request=(javax.net.ssl.HttpsURLConnection)new java.net.URL(api.origin+"/imageproxy/"+proxy+"?size=192").openConnection();
+                request.setConnectTimeout(4000);request.setReadTimeout(4500);request.setInstanceFollowRedirects(false);request.setUseCaches(false);
+                if(request.getResponseCode()==200){
+                    byte[] data;try(java.io.InputStream in=request.getInputStream()){data=HomeApi.readBounded(in,1000000);}
+                    android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                    android.graphics.BitmapFactory.decodeByteArray(data,0,data.length,bounds);
+                    if(bounds.outWidth>0&&bounds.outHeight>0&&bounds.outWidth<=512&&bounds.outHeight<=512)
+                        bitmap=android.graphics.BitmapFactory.decodeByteArray(data,0,data.length);
+                }
+            }catch(Exception ignored){}finally{if(request!=null)request.disconnect();}
+            final android.graphics.Bitmap rendered=bitmap;
+            handler.post(()->{
+                if(!maArtPending.equals(key)||api!=musicApi||isDestroyed())return;
+                maArtPending="";maArtKey=key;maArtBitmap=rendered;
+                if(rendered!=null){image.setImageBitmap(rendered);image.setVisibility(View.VISIBLE);if(showMusic)render(true);}
+            });
+        });
     }
     private String musicLibraryLabel(){
         switch(maType){case"albums":return "Albums";case"artists":return "Artists";case"playlists":return "Playlists";case"radios":return "Radio";default:return "Tracks";}
@@ -1009,25 +1206,39 @@ public final class MainActivity extends Activity {
         LinearLayout deck=surface();deck.setPadding(dp(16),dp(14),dp(16),dp(14));
         JSONObject p=maPlayers.get(maPlayer);
         LinearLayout cap=horizontal();TextView now=musicCaps("NOW PLAYING");cap.addView(now,new LinearLayout.LayoutParams(0,-2,1));
-        Button output=musicPill(p==null?"Choose player":label(p.optString("name","Player"),24)+"  ▾",false,()->chooseMusicPlayer());
+        Button output=musicPill(p==null?"Choose player":(maPlayer.equals(localDeviceId)?"This Device":label(p.optString("name","Player"),24))+"  ▾",false,()->chooseMusicPlayer());
         output.setContentDescription("Choose playback player");cap.addView(output,new LinearLayout.LayoutParams(-2,-2));append(deck,cap,0);
+        if(localDevice!=null)append(deck,word(localDeviceStatus,12,muted,false),4);
         JSONObject current=maActiveQueue==null?null:maActiveQueue.optJSONObject("current_item");
         JSONObject media=current==null?(p==null?null:p.optJSONObject("current_media")):current.optJSONObject("media_item");
         if(media==null)media=current;
         String track=media==null?"Nothing playing":label(media.optString("name",media.optString("title","Nothing playing")),100);
         String artist=media==null?"Select a player to start":musicArtist(media);
-        LinearLayout identity=horizontal();
+        LinearLayout identity=maBigNowPlaying?vertical():horizontal();
         TextView tile=word("♫",30,onAccent,true);tile.setGravity(Gravity.CENTER);
         GradientDrawable artwork=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{accent,field});
         artwork.setCornerRadius(dp(14));tile.setBackground(artwork);
         tile.setContentDescription("Music illustration");
-        identity.addView(tile,new LinearLayout.LayoutParams(dp(76),dp(76)));
+        FrameLayout artFrame=new FrameLayout(this);
+        artFrame.addView(tile,new FrameLayout.LayoutParams(-1,-1));
+        ImageView artView=new ImageView(this);artView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        artView.setBackground(artwork);artView.setClipToOutline(true);
+        artView.setContentDescription("Album artwork");artView.setVisibility(View.GONE);
+        artFrame.addView(artView,new FrameLayout.LayoutParams(-1,-1));
+        if(maBigNowPlaying){
+            int size=dp(Math.min(260,Math.max(130,getResources().getConfiguration().screenWidthDp-112)));
+            LinearLayout.LayoutParams artSize=new LinearLayout.LayoutParams(size,size);artSize.gravity=Gravity.CENTER_HORIZONTAL;artSize.bottomMargin=dp(16);
+            identity.addView(artFrame,artSize);
+        }else identity.addView(artFrame,new LinearLayout.LayoutParams(dp(76),dp(76)));
+        loadMusicArt(media,artView);
         LinearLayout details=vertical();details.setPadding(dp(13),0,0,0);
         append(details,word(track,19,text,true),0);
         if(!artist.isEmpty())append(details,word(artist,13,muted,false),4);
         String state=p==null?"No player selected":p.optBoolean("available",false)?label(p.optString("playback_state","Ready"),40):"Player unavailable";
         append(details,word(state,12,accent,true),4);
-        identity.addView(details,new LinearLayout.LayoutParams(0,-2,1));append(deck,identity,8);
+        if(maBigNowPlaying){details.setPadding(0,0,0,0);identity.addView(details,new LinearLayout.LayoutParams(-1,-2));}
+        else identity.addView(details,new LinearLayout.LayoutParams(0,-2,1));
+        append(deck,identity,8);
         if(p!=null){
             LinearLayout transport=horizontal();String[] captions={"⏮","▶ / Ⅱ","⏭","■"};
             String[] actions={"previous","play_pause","next","stop"};String[] descriptions={"Previous track","Play or pause","Next track","Stop playback"};
@@ -1040,10 +1251,30 @@ public final class MainActivity extends Activity {
             long seconds=maActiveQueue==null?0:maActiveQueue.optLong("elapsed_time",0);
             long length=current==null?0:current.optLong("duration",0);
             if(length>0){
-                ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-                progress.setMax((int)Math.min(Integer.MAX_VALUE,length));progress.setProgress((int)Math.min(length,Math.max(seconds,0)));
-                progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));append(deck,progress,7);
-                TextView times=word(musicTime(seconds)+"  /  "+musicTime(length),12,muted,false);times.setGravity(Gravity.END);append(deck,times,1);
+                TextView times=word(musicTime(seconds)+"  /  "+musicTime(length),12,muted,false);times.setGravity(Gravity.END);
+                if(maBigNowPlaying&&p.optBoolean("available",false)&&!playerId.isEmpty()&&length<Integer.MAX_VALUE){
+                    SeekBar seek=new SeekBar(this);seek.setMax((int)length);seek.setProgress((int)Math.min(length,Math.max(seconds,0)));
+                    seek.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));seek.setContentDescription("Track position");
+                    seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                        public void onProgressChanged(SeekBar b,int n,boolean fromUser){times.setText(musicTime(n)+"  /  "+musicTime(length));}
+                        public void onStartTrackingTouch(SeekBar b){}
+                        public void onStopTrackingTouch(SeekBar b){}
+                    });
+                    append(deck,seek,8);append(deck,musicPill("Seek to selected time",false,()->{
+                        JSONObject args=maArgs("player_id",playerId);put(args,"position",seek.getProgress());actMusic("players/cmd/seek",args);
+                    }),3);
+                }else {
+                    ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+                    progress.setMax((int)Math.min(Integer.MAX_VALUE,length));progress.setProgress((int)Math.min(length,Math.max(seconds,0)));
+                    progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));append(deck,progress,7);
+                }
+                append(deck,times,1);
+            }
+            if(maBigNowPlaying&&p.optBoolean("available",false)&&!playerId.isEmpty()&&p.has("volume_muted")&&!p.isNull("volume_muted")){
+                boolean mutedNow=p.optBoolean("volume_muted");
+                append(deck,musicPill(mutedNow?"Unmute":"Mute",mutedNow,()->{
+                    JSONObject args=maArgs("player_id",playerId);put(args,"muted",!mutedNow);actMusic("players/cmd/volume_mute",args);
+                }),6);
             }
             if(p.optBoolean("available",false)&&p.has("volume_level")&&!p.isNull("volume_level")) {
                 LinearLayout volumeLine=horizontal();SeekBar volume=new SeekBar(this);volume.setMax(100);volume.setProgress(p.optInt("volume_level",0));
@@ -1061,6 +1292,37 @@ public final class MainActivity extends Activity {
         }
         return deck;
     }
+    private LinearLayout musicQueueSettings(){
+        LinearLayout card=surface();append(card,musicCaps("PLAYBACK OPTIONS"),0);
+        JSONObject queue=maActiveQueue, player=maPlayers.get(maPlayer);
+        String id=maId(queue,"queue_id");
+        boolean usable=player!=null&&player.optBoolean("available",false)&&!id.isEmpty();
+        if(!usable||queue==null){
+            append(card,word("Select an available player and Music Assistant queue.",14,muted,false),6);return card;
+        }
+        String repeat=queue.optString("repeat_mode","off");
+        LinearLayout top=horizontal();
+        Button shuffle=musicQueueToggle(queue,id,"Shuffle","shuffle_enabled","shuffle",!queue.optBoolean("is_dynamic",false));
+        addWeighted(top,shuffle,0);
+        String repeatName=Arrays.asList("off","all","one").contains(repeat)?repeat:"off";
+        Button cycle=musicPill("Repeat: "+repeatName,!repeatName.equals("off"),()->{
+            String next=repeatName.equals("off")?"all":repeatName.equals("all")?"one":"off";
+            JSONObject args=maArgs("queue_id",id);put(args,"repeat_mode",next);actMusic("player_queues/repeat",args);
+        });
+        cycle.setEnabled(queue.has("repeat_mode"));addWeighted(top,cycle,7);append(card,top,7);
+        LinearLayout bottom=horizontal();
+        addWeighted(bottom,musicQueueToggle(queue,id,"Crossfade","crossfade_enabled","crossfade",queue.optBoolean("crossfade_available",false)),0);
+        addWeighted(bottom,musicQueueToggle(queue,id,"Autoplay","autoplay_enabled","autoplay",repeatName.equals("off")||queue.optBoolean("autoplay_enabled")),7);
+        append(card,bottom,7);
+        return card;
+    }
+    private Button musicQueueToggle(JSONObject queue,String id,String title,String key,String command,boolean enabled){
+        boolean before=queue.optBoolean(key,false);
+        Button action=musicPill(title+": "+(before?"On":"Off"),before,()->{
+            JSONObject args=maArgs("queue_id",id);put(args,key,!before);actMusic("player_queues/"+command,args);
+        });
+        action.setEnabled(enabled&&queue.has(key));return action;
+    }
     private static String musicTime(long seconds){long s=Math.max(0,seconds);return String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}
     private String musicArtist(JSONObject item){
         JSONArray artists=item.optJSONArray("artists");
@@ -1072,7 +1334,7 @@ public final class MainActivity extends Activity {
         if(items.length()==0) {
             append(list,word(maBusy?"Loading music…":queue?"No tracks in this queue.":"No items on this page.",14,muted,false),2);
         }
-        for(int i=0;i<Math.min(items.length(),MA_PAGE);i++){
+        for(int i=0;i<Math.min(items.length(),maSearching&&!queue?48:MA_PAGE);i++){
             JSONObject row=items.optJSONObject(i);if(row==null)continue;
             JSONObject item=queue?row.optJSONObject("media_item"):row;if(item==null)item=row;
             final JSONObject selected=item;
@@ -1084,6 +1346,15 @@ public final class MainActivity extends Activity {
             String artist=musicArtist(item);if(!artist.isEmpty())append(copy,word(artist,12,muted,false),3);
             entry.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
             if(!queue){
+                if(maSearching){
+                    String type=label(item.optString("media_type",""),24), provider=label(item.optString("provider",""),40);
+                    if(!type.isEmpty())append(copy,word(type+(provider.isEmpty()?"":" · "+provider),11,muted,false),2);
+                }
+                if(collectionCommand(item)!=null){
+                    Button open=musicPill("Open",false,()->openMusic(selected));
+                    open.setContentDescription("Open "+title);
+                    entry.addView(open,new LinearLayout.LayoutParams(dp(64),dp(48)));
+                }
                 JSONObject p=maPlayers.get(maPlayer);
                 Button choose=musicPill("⋮",false,()->offerMusic(selected,title));
                 choose.setContentDescription("Play or queue "+title);
@@ -1109,16 +1380,19 @@ public final class MainActivity extends Activity {
         b.setEnabled(!e.isEmpty()&&p.optBoolean("available",false));return b;
     }
     private void chooseMusicPlayer() {
-        if(maPlayers.isEmpty()){refreshMusic(true);return;}
+        if(maPlayers.isEmpty()&&musicApi!=null)refreshMusic(true);
         List<String> keys=new ArrayList<>(maPlayers.keySet()); CharSequence[] captions=new CharSequence[keys.size()];
         for(int i=0;i<keys.size();i++){
             JSONObject p=maPlayers.get(keys.get(i));
-            captions[i]=label(p.optString("name","Player"),100)+(p.optBoolean("available",false)?"":" (offline)");
+            captions[i]=(keys.get(i).equals(localDeviceId)?"This Device":label(p.optString("name","Player"),100))+(p.optBoolean("available",false)?"":" (offline)");
         }
         new AlertDialog.Builder(this).setTitle("Music Assistant player")
             .setSingleChoiceItems(captions,keys.indexOf(maPlayer),(d,n)->{
-                maPlayer=keys.get(n);maActiveQueue=null;maQueue=new JSONArray();d.dismiss();changeMusicView();
-            }).setNegativeButton("Cancel",null).show();
+                maPlayer=keys.get(n);requirePlayerChoice=false;maActiveQueue=null;maQueue=new JSONArray();d.dismiss();changeMusicView();
+            }).setNegativeButton("Cancel",null)
+            .setNeutralButton(LocalDevice.supported()?(localDevice==null?"Enable This Device":"Disable This Device"):"Local playback info",(d,n)->{
+                if(LocalDevice.supported())toggleLocalDevice();else new AlertDialog.Builder(this).setTitle("This Device").setMessage("Build HAQt with the optional Sendspin SDK to enable real phone playback. This lightweight build controls remote players only.").setPositiveButton("OK",null).show();
+            }).show();
     }
     private void musicFilter() {
         EditText filter=new EditText(this);filter.setSingleLine(true);filter.setHint("Search this library");filter.setText(maFilter);
@@ -1133,15 +1407,37 @@ public final class MainActivity extends Activity {
         JSONObject p=maPlayers.get(maPlayer);if(p==null||!p.optBoolean("available",false))return;
         String target=maId(p,"player_id");if(target.isEmpty())return;
         String where=label(p.optString("name","Player"),60);
-        String[] labels={"Play now","Play next","Add to queue"};
-        String[] opts={"play","next","add"};
+        String[] labels={"Play now","Play next","Add to queue","Shuffle + play"};
+        String[] opts={"play","next","add","replace"};
         new AlertDialog.Builder(this).setTitle(title+" • "+where)
             .setItems(labels,(d,n)->{
-                JSONObject args=maArgs("queue_id",target);put(args,"media",uri);put(args,"option",opts[n]);
+                JSONObject args=maArgs("queue_id",target);put(args,"media",uri);put(args,"option",opts[n]);if(n==3)put(args,"shuffle",true);
                 actMusic("player_queues/play_media",args);
             }).setNegativeButton("Cancel",null).show();
     }
     private void changeMusicView(){maGeneration++;maBusy=false;render(true);refreshMusic(true);}
+    private void toggleLocalDevice() {
+        if(localDevice!=null){disableLocalDevice();changeMusicView();return;}
+        final MusicApi selected=musicApi;if(selected==null||!active||!LocalDevice.supported())return;
+        try {
+            localDeviceStatus="Connecting This Device";localDeviceId="";
+            final int localGeneration=++localDeviceGeneration;
+            localDevice=LocalDevice.create(this,selected.origin,selected.localPlayerToken(),
+                proof->{try{selected.approveLocalPairing(proof);}catch(Exception e){throw new IllegalStateException("Local pairing failed");}},
+                (state,id)->handler.post(()->{
+                    if(isDestroyed()||!active||localDevice==null||selected!=musicApi||localGeneration!=localDeviceGeneration)return;
+                    String previous=localDeviceId;localDeviceStatus=state;localDeviceId=id==null?"":id;
+                    if(!previous.isEmpty()&&!previous.equals(localDeviceId)){maPlayers.remove(previous);if(previous.equals(maPlayer)){requirePlayerChoice=true;maPlayer="";maActiveQueue=null;maQueue=new JSONArray();}}
+                    if(showMusic)changeMusicView();
+                }));
+            render(true);
+        } catch(Exception e){disableLocalDevice();localDeviceStatus="This Device could not start";render(true);}
+    }
+    private void disableLocalDevice() {
+        LocalDevice old=localDevice;localDevice=null;String previous=localDeviceId;localDeviceId="";localDeviceGeneration++;
+        if(old!=null){old.close();maGeneration++;maBusy=false;}localDeviceStatus="This Device disabled";
+        if(!previous.isEmpty()){maPlayers.remove(previous);if(previous.equals(maPlayer)){requirePlayerChoice=true;maPlayer="";maActiveQueue=null;maQueue=new JSONArray();}}
+    }
     private void connectMusic() {
         LinearLayout c=vertical();c.setPadding(dp(22),dp(5),dp(22),dp(5));
         EditText origin=new EditText(this);origin.setSingleLine(true);origin.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
@@ -1171,8 +1467,8 @@ public final class MainActivity extends Activity {
                 handler.post(()->{
                     if(isDestroyed())return;
                     if(finding!=null){if(d.isShowing()){hint.setText(finding);save.setEnabled(true);}return;}
-                    musicApi=next;maPlayers.clear();maPlayer="";maQueue=new JSONArray();maLibrary=new JSONArray();maActiveQueue=null;
-                    maStatus="Music Assistant connected";token.setText("");d.dismiss();changeMusicView();
+                    disableLocalDevice();musicApi=next;maPlayers.clear();maPlayer="";maQueue=new JSONArray();maLibrary=new JSONArray();maActiveQueue=null;
+                    maHistory.clear();maSearching=false;maBigNowPlaying=false;maCollection=null;maArtKey="";maArtPending="";maArtBitmap=null;maStatus="Music Assistant connected";token.setText("");d.dismiss();changeMusicView();
                 });
             });
         });
@@ -1181,8 +1477,8 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Forget Music Assistant?")
             .setMessage("This only removes the saved connection from this phone. Revoke the token in Music Assistant if you want to disable it.")
             .setNegativeButton("Cancel",null).setPositiveButton("Forget",(d,n)->{
-                musicStore.forget();musicApi=null;maPlayers.clear();maPlayer="";maLibrary=new JSONArray();maQueue=new JSONArray();maActiveQueue=null;
-                maStatus="Music Assistant isn’t connected";changeMusicView();
+                disableLocalDevice();musicStore.forget();musicApi=null;maPlayers.clear();maPlayer="";maLibrary=new JSONArray();maQueue=new JSONArray();maActiveQueue=null;
+                maHistory.clear();maSearching=false;maBigNowPlaying=false;maCollection=null;maArtKey="";maArtPending="";maArtBitmap=null;maStatus="Music Assistant isn’t connected";changeMusicView();
             }).show();
     }
     private static final class MaResult {
@@ -1192,8 +1488,8 @@ public final class MainActivity extends Activity {
     private void refreshMusic(boolean force) {
         MusicApi api=musicApi;
         if(api==null||!showMusic||maBusy)return;
-        final int generation=maGeneration;final String kind=maType,filter=maFilter,oldPlayer=maPlayer;
-        final boolean queuePage=maQueueOpen, loadLibrary=force||maLibrary.length()==0;final int offset=maOffset;
+        final int generation=maGeneration;final String kind=maType,filter=maFilter,oldPlayer=maPlayer,localId=localDeviceId;final String sourceName=maSearchSource;final boolean searching=maSearching;final JSONObject collection=maCollection;
+        final boolean queuePage=maQueueOpen, loadLibrary=force||maLibrary.length()==0,selectRequired=requirePlayerChoice;final int offset=maOffset;
         maBusy=true;
         if(force){maStatus="Loading Music Assistant…";render(true);}
         musicWorker.execute(()->{
@@ -1205,11 +1501,11 @@ public final class MainActivity extends Activity {
                 JSONArray p=(JSONArray)list;
                 for(int i=0;i<Math.min(p.length(),150);i++){
                     JSONObject v=p.optJSONObject(i);String id=maId(v,"player_id");
-                    if(!id.isEmpty()&&v.optBoolean("enabled",true)&&!v.optBoolean("hide_in_ui",false)&&!v.optBoolean("private",false))result.players.put(id,v);
+                    if(v!=null&&LocalDeviceGate.listable(id,localId,v.optBoolean("enabled",true),v.optBoolean("available",false),v.optBoolean("hide_in_ui",false),v.optBoolean("private",false)))result.players.put(id,v);
                 }
                 result.player=result.players.containsKey(oldPlayer)?oldPlayer:"";
-                if(result.player.isEmpty()) for(Map.Entry<String,JSONObject> row:result.players.entrySet())if(row.getValue().optBoolean("available",false)){result.player=row.getKey();break;}
-                if(result.player.isEmpty()&&!result.players.isEmpty())result.player=result.players.keySet().iterator().next();
+                if(!selectRequired&&result.player.isEmpty()) for(Map.Entry<String,JSONObject> row:result.players.entrySet())if(row.getValue().optBoolean("available",false)){result.player=row.getKey();break;}
+                if(!selectRequired&&result.player.isEmpty()&&!result.players.isEmpty())result.player=result.players.keySet().iterator().next();
                 if(!result.player.isEmpty()) {
                     Object q=connection.call("player_queues/all",new JSONObject());
                     if(q instanceof JSONArray) {
@@ -1229,10 +1525,30 @@ public final class MainActivity extends Activity {
                         Object q=connection.call("player_queues/items",args);if(q instanceof JSONArray)result.rows=(JSONArray)q;
                     }
                 }else if(loadLibrary){
-                    JSONObject args=new JSONObject().put("limit",MA_PAGE).put("offset",offset);
-                    if(!filter.isEmpty())args.put("search",filter);
-                    Object lib=connection.call("music/"+kind+"/library_items",args);
-                    if(lib instanceof JSONArray)result.rows=(JSONArray)lib;
+                    if(searching){
+                        if(!filter.isEmpty()&&!filter.contains("://")){
+                            JSONArray providers="library".equals(sourceName)?new JSONArray().put("library"):
+                                "spotify".equals(sourceName)?new JSONArray().put("spotify"):new JSONArray().put("library").put("spotify");
+                            JSONArray types=new JSONArray().put("track").put("album").put("artist").put("playlist");
+                            Object value=connection.call("music/search",new JSONObject().put("search_query",filter).put("media_types",types).put("limit",12).put("providers",providers));
+                            if(value instanceof JSONObject){
+                                JSONObject groups=(JSONObject)value;
+                                for(String group:new String[]{"tracks","albums","artists","playlists"}){
+                                    JSONArray found=groups.optJSONArray(group);
+                                    if(found!=null)for(int i=0;i<Math.min(12,found.length());i++)if(found.optJSONObject(i)!=null)result.rows.put(found.optJSONObject(i));
+                                }
+                            }
+                        }
+                    }else{
+                        JSONObject args=new JSONObject().put("limit",MA_PAGE).put("offset",offset);
+                        if(!filter.isEmpty())args.put("search",filter);
+                        String command="music/"+kind+"/library_items";
+                        if(collection!=null&&collectionCommand(collection)!=null){
+                            command=collectionCommand(collection);args.put("item_id",collection.optString("item_id"));args.put("provider_instance_id_or_domain",collection.optString("provider"));
+                        }
+                        Object lib=connection.call(command,args);
+                        if(lib instanceof JSONArray)result.rows=(JSONArray)lib;
+                    }
                 }
             }catch(Exception ex){error=ex instanceof java.io.IOException&&ex.getMessage()!=null?ex.getMessage():"Could not load Music Assistant.";}
             final String err=error;

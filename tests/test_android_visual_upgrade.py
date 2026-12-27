@@ -22,6 +22,13 @@ class VisualUpgrade(unittest.TestCase):
    with self.assertRaises(ValueError):portable_lighting_adapter(bad)
   m['lighting_adapter']['entities']=['light.not_exported']
   with self.assertRaises(ValueError):validate_manifest(m)
+ def test_reviewed_room_controls(self):
+  a={'contract':'haqt-static-v1','script':'script.fixture_override','entities':['light.example'],
+     'room':{'dashboard':'dashboard-0','view':'view-0','apply_script':'script.room_override','return_script':'script.room_resume','state':'switch.room_static','selection':'input_text.room_selection','all_on_script':'script.room_on','all_off_script':'script.room_off'}}
+  m,_=export_dashboard(DOC,'Example','org.example.haqt',lighting_adapter=a)
+  validate_manifest(m)
+  m['lighting_adapter']['room']['view']='not_exported'
+  with self.assertRaises(ValueError):validate_manifest(m)
  def test_no_automatic_adapter(self):
   m,_=export_dashboard(DOC,'Example','org.example.haqt')
   self.assertNotIn('lighting_adapter',m)

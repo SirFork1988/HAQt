@@ -17,15 +17,23 @@ final class MusicApi {
     private static final SecureRandom RANDOM=new SecureRandom();
     private static final int FRAME_LIMIT=2_000_000;
     private static final Set<String> COMMANDS=new HashSet<>(Arrays.asList("players/all","player_queues/all",
-        "player_queues/items","player_queues/play_media",
+        "player_queues/items","player_queues/play_media","player_queues/shuffle","player_queues/repeat","player_queues/crossfade","player_queues/autoplay",
+        "players/cmd/seek","players/cmd/volume_mute",
+        "music/search","music/albums/album_tracks","music/artists/artist_tracks","music/playlists/playlist_tracks",
         "music/playlists/library_items","music/artists/library_items","music/albums/library_items",
         "music/tracks/library_items","music/radios/library_items","players/cmd/previous","players/cmd/next",
-        "players/cmd/play_pause","players/cmd/stop","players/cmd/volume_set"));
+        "players/cmd/play_pause","players/cmd/stop","players/cmd/volume_set","sendspin/pair_web_player"));
     MusicApi(String origin,String token) {
         this.origin=HomeApi.normalizeOrigin(origin);
         if(token==null||token.length()<12||token.length()>4096||!token.matches("[a-zA-Z0-9._~+/=-]+"))
             throw new IllegalArgumentException("Enter a Music Assistant access token.");
         this.token=token;
+    }
+    // Package-private and only used for explicit foreground local-player registration via the same trusted origin.
+    String localPlayerToken(){return token;}
+    void approveLocalPairing(String proof) throws Exception {
+        if(proof==null||proof.length()<12||proof.length()>4096)throw new IllegalArgumentException("Invalid local pairing proof");
+        try(Session s=open()){s.call("sendspin/pair_web_player",new JSONObject().put("pairing_token",proof));}
     }
     Session open() throws Exception {
         Session s=new Session(origin);

@@ -305,15 +305,14 @@ dashboard manifest, or signing key to GitHub.
   library browsing, search, queue viewing, play/next/add and transport/volume.
 - The phone requests HTTPS server origins and per-device tokens during setup;
   tokens are encrypted with Android Keystore-backed storage and never baked
-  into the build. No Android permissions beyond internet access are required
-  by this initial runtime.
+  into the build. The optional Sendspin variant additionally observes connectivity
+  state; neither variant requires microphone access.
 - Unsupported cards, dynamic JavaScript, arbitrary service payloads and
   unreviewed inferred actions are omitted/reported. This early export does
   not produce an indistinguishable pixel-perfect desktop clone, or copy
   arbitrary desktop theme CSS. Existing mobile/web UI remains the fallback.
 - A complete native runtime was compiled, signed, and inspected using a
-  synthetic dashboard and a privately built instance-specific alpha; actual phone installation, login, physical touch,
-  live playback and device-control acceptance are still pending.
+  synthetic dashboard and a privately built instance-specific alpha. Initial phone installation and Home Assistant login have been confirmed; the upgraded lighting controls, local playback and physical touch acceptance still require live testing.
 
 For individually reviewing literal service actions, CLI inspection/export,
 the manifest schema, alternative Gradle template support, and signing
@@ -455,10 +454,16 @@ and Qt are their respective projects. Primary documentation:
 
 ### Compact lighting controls and portable dashboard styling (Android alpha)
 
-Light cards now start as compact rows showing the name, current power, brightness when reported, and a color swatch. Tap the fixture name to expand a single set of capability-aware native controls. Color-capable lights have a hue spectrum, saturation, color presets, editable hex color and a preview; temperature-capable lights have a warm-to-cool range and presets. Brightness and supported transition time have labeled sliders and one-step adjustment buttons. Controls send a deliberate Apply request, not a flood of commands while dragging. Supported devices also expose their reported native effects. Non-color, unavailable, and unsupported controls stay restricted. Refreshes preserve the expanded draft and update compact state readbacks.
+Light cards now start as compact rows showing the name, current power, brightness when reported, and a color swatch. Tap the fixture name to expand a single set of capability-aware native controls. Color-capable lights have a touch color wheel, accessible hue and saturation sliders, color presets and a preview; temperature-capable lights have a warm-to-cool range and presets. Brightness and supported transition time have labeled sliders and one-step adjustment buttons. Controls send a deliberate Apply request, not a flood of commands while dragging. Supported devices also expose their reported native effects. Non-color, unavailable, and unsupported controls stay restricted. Refreshes preserve the expanded draft and update compact state readbacks.
 
 The same imported palette and geometry apply across Home Assistant and the optional Music Assistant station. Choose ordinary rounded cards or a segmented native console style with an accent rail, contrasting title strips, and responsive station buttons. The portable appearance accepts `layout_style` (`standard` or `segmented`) and `secondary` (literal hex color), in addition to primary/accent, background, text, border, font and radius. The desktop's theme importer recognizes optional `haqt-layout-style` and `haqt-secondary-color` theme keys. The converter does not execute arbitrary custom-card JS or CSS, and exact pixel parity with unsupported web components is not promised.
 
 For advanced installations with custom light ownership/rotation, an **explicitly reviewed** local script adapter can be supplied to the Android export. It is never inferred from untrusted dashboard source. See the Android builder documentation for its narrow typed contract. The APK must be rebuilt with the same package ID and signing key to update an installed personal build without losing its saved connection.
 
-The Android music station has a themed now-playing deck, selected-player picker, queue and transport, compact library navigation, search/filter, paging, and a separate expandable Home Assistant media player area. It controls available Music Assistant server players; actual local-phone audio requires a separate Sendspin playback integration and is not part of this alpha.
+The Android music station has a dedicated large Now Playing view, album artwork from the connected server's bounded same-origin image proxy, selected-player picker, transport, seek, volume, mute, queue shuffle, repeat, crossfade and autoplay where supported. Browse library categories or search the library, Spotify, or both; opening collections retains the previous search results and Back restores the previous level. Playback actions only occur on explicit user input. The standard Java build controls remote MA players. The optional Gradle build compiles the official pinned Sendspin SDK for real **This Device** playback, with encrypted pairing and exact registered-player identity. It is opt-in and foreground-only in this alpha; actual phone playback and background audio are not yet verified.
+
+The reviewed room-wide adapter optionally exposes Set Static Color with the same wheel, white temperature and brightness, All On/Off, and Switch to Regular Mode. In ordinary installations no script or room controller is guessed from the dashboard.
+
+#### Optional native phone playback
+
+See [the Android builder guide](docs/android-builder.md) for the pinned official Sendspin SDK checkout, JDK 21, Gradle and Android SDK prerequisites. Use the optional `--method gradle --sendspin-source /path/to/source` path for this player; the Java-only direct path remains smaller and requires no Kotlin dependencies.

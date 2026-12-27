@@ -45,7 +45,7 @@ def parser():
             a.add_argument("--manifest",required=True);a.add_argument("--template",required=True);a.add_argument("--output",required=True)
             a.add_argument("--keystore",required=True);a.add_argument("--alias",default="haqt");a.add_argument("--separate-key-password",action="store_true")
             a.add_argument("--method",choices=("direct","gradle"),default="direct")
-            a.add_argument("--allow-downloads",action="store_true",help="Only affects optional Gradle mode")
+            a.add_argument("--allow-downloads",action="store_true",help="Only affects optional Gradle mode");a.add_argument("--sendspin-source",help="Pinned official SDK source checkout for optional local playback")
     a=sub.add_parser("keygen");a.add_argument("--jdk");a.add_argument("--keystore",required=True);a.add_argument("--alias",default="haqt")
     return p
 def main(argv=None):
@@ -76,7 +76,7 @@ def main(argv=None):
             store=getpass.getpass("Keystore password: ")
             key=getpass.getpass("Key password: ") if args.separate_key_password else None
             build_apk(args.manifest,args.template,args.output,args.keystore,args.alias,store,key,args.allow_downloads,
-                      sdk=args.sdk,jdk=args.jdk,method=args.method)
+                      sdk=args.sdk,jdk=args.jdk,method=args.method,sendspin_source=args.sendspin_source)
             print("APK built, aligned, signed and verified locally.")
             return 0
     except (BuildError,ValueError,TypeError,KeyError,OSError,subprocess.SubprocessError) as exc:

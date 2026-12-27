@@ -199,12 +199,28 @@ def portable_appearance(value):
 
 def portable_lighting_adapter(value):
     """Explicitly authored script contract, never inferred from custom card JavaScript."""
-    if not isinstance(value,dict) or set(value)!={"contract","script","entities"} or value.get("contract")!="haqt-static-v1":
+    if not isinstance(value,dict) or set(value)-{"room"}!={"contract","script","entities"} or value.get("contract")!="haqt-static-v1":
         raise ValueError("Invalid lighting adapter contract")
     script=value.get("script");entities=value.get("entities")
     if not entity(script) or not script.startswith("script.") or not isinstance(entities,list) or not 1<=len(entities)<=96 or not all(entity(e) and e.startswith("light.") for e in entities) or len(set(entities))!=len(entities):
         raise ValueError("Invalid explicitly reviewed lighting adapter targets")
-    return {"contract":"haqt-static-v1","script":script,"entities":list(entities)}
+    result={"contract":"haqt-static-v1","script":script,"entities":list(entities)}
+    if "room" in value:
+        r=value["room"]
+        fields={"dashboard","view","apply_script","return_script","state","selection","all_on_script","all_off_script"}
+        if not isinstance(r,dict) or set(r)!=fields:raise ValueError("Invalid reviewed room control")
+        if any(safe_id(r.get(k),None) is None for k in ("dashboard","view")):raise ValueError("Invalid room dashboard/view")
+        scripts=[r.get(k) for k in ("apply_script","return_script","all_on_script","all_off_script")]
+        if not all(entity(x) and x.startswith("script.") for x in scripts) or len(set(scripts+[script]))!=5:raise ValueError("Invalid room script targets")
+        if not entity(r.get("state")) or not r["state"].split(".")[0] in ("switch","input_boolean") or not entity(r.get("selection")) or not r["selection"].startswith("input_text."):raise ValueError("Invalid room state entities")
+        result["room"]=dict(r)
+    return result
+def validate_adapter_targets(adapter,dashboards):
+    if not set(adapter["entities"])<=dashboard_light_entities(dashboards):raise ValueError("Lighting adapter targets must appear in exported dashboard")
+    r=adapter.get("room")
+    if r and not any(d["id"]==r["dashboard"] and any(v["id"]==r["view"] for v in d["views"]) for d in dashboards):
+        raise ValueError("Room adapter dashboard and view must appear in export")
+    return adapter
 
 def dashboard_light_entities(dashboards):
     result=set()
@@ -233,7 +249,7 @@ def export_dashboard(doc,app_name,package,music=False,approved=(),appearance=Non
     if appearance is not None:manifest["appearance"]=portable_appearance(appearance)
     if lighting_adapter is not None:
         adapter=portable_lighting_adapter(lighting_adapter)
-        if not set(adapter["entities"])<=dashboard_light_entities(dashboards):raise ValueError("Lighting adapter targets must appear in exported dashboard")
+        validate_adapter_targets(adapter,dashboards)
         manifest["lighting_adapter"]=adapter
     if not dashboards or not any(v["cards"] for d in dashboards for v in d["views"]):raise ValueError("No compatible cards to export")
     return manifest,report

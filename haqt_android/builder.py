@@ -1,7 +1,7 @@
 """Offline-by-default local Android build, alignment, and private signing."""
 import json,os,shutil,subprocess,tempfile,re,stat,zipfile,xml.etree.ElementTree as ET
 from pathlib import Path
-from .exporter import package_name,literal_label,entity,CARD_TYPES,FEATURE_TYPES,SERVICES,digest,load_document,portable_appearance,portable_lighting_adapter,dashboard_light_entities
+from .exporter import package_name,literal_label,entity,CARD_TYPES,FEATURE_TYPES,SERVICES,digest,load_document,portable_appearance,portable_lighting_adapter,dashboard_light_entities,validate_adapter_targets
 class BuildError(RuntimeError):pass
 def command(name):
     return shutil.which(name)
@@ -93,7 +93,8 @@ def validate_manifest(m):
             for c in v["cards"]:card(c)
     if "lighting_adapter" in m:
         adapter=portable_lighting_adapter(m["lighting_adapter"])
-        if adapter!=m["lighting_adapter"] or not set(adapter["entities"])<=dashboard_light_entities(m["dashboards"]):raise ValueError("Invalid reviewed lighting adapter targets")
+        if adapter!=m["lighting_adapter"]:raise ValueError("Invalid reviewed lighting adapter targets")
+        validate_adapter_targets(adapter,m["dashboards"])
     if not count:raise ValueError("No compatible cards")
     return m
 def run(args,*,cwd=None,env=None,stdin=None,private=False,timeout=1800):
@@ -167,8 +168,19 @@ def direct_unsigned(work,manifest,tools,env,runner):
     with zipfile.ZipFile(apk,"a",compression=zipfile.ZIP_STORED) as out:
         for f in dexfiles:out.write(f,f.name)
     return apk
-def build_apk(manifest_path,template,out,keystore,alias,store_password,key_password=None,allow_downloads=False,runner=run,sdk=None,jdk=None,method="direct"):
+def build_apk(manifest_path,template,out,keystore,alias,store_password,key_password=None,allow_downloads=False,runner=run,sdk=None,jdk=None,method="direct",sendspin_source=None):
     manifest=validate_manifest(load_document(manifest_path))
+    sendspin_path=None
+    if sendspin_source is not None:
+        if method!="gradle":raise BuildError("Sendspin source requires the Gradle build method")
+        sendspin_path=Path(sendspin_source).expanduser().resolve()
+        try:
+            actual=subprocess.run(["git","-C",str(sendspin_path),"rev-parse","HEAD"],capture_output=True,text=True,check=True,timeout=15).stdout.strip()
+            dirty=subprocess.run(["git","-C",str(sendspin_path),"status","--porcelain","--untracked-files=no"],capture_output=True,text=True,check=True,timeout=15).stdout.strip()
+        except (OSError,subprocess.SubprocessError) as exc:raise BuildError("Unable to verify the local Sendspin source revision") from exc
+        if actual!="b490f94a9e167da1a6ca12724cf0bfd55785a8f0" or dirty:raise BuildError("Use the clean official Sendspin source at the pinned revision")
+        if not (sendspin_path/"sendspin-kmp"/"build.gradle.kts").is_file():raise BuildError("Pinned SDK checkout does not contain sendspin-kmp")
+    elif method=="gradle":raise BuildError("Gradle local playback requires --sendspin-source pointing to the verified SDK checkout")
     tools=build_tools(sdk,jdk);required=("sdk","java","zipalign","apksigner")+(("android_jar","javac","aapt2","d8") if method=="direct" else ())
     missing=[k for k in required if not tools[k]]
     if missing:raise BuildError("Missing Android prerequisites: "+", ".join(missing))
@@ -193,7 +205,7 @@ def build_apk(manifest_path,template,out,keystore,alias,store_password,key_passw
             elif tools["gradle"]:gradle=[tools["gradle"]]
             else:raise BuildError("Runtime has no Gradle wrapper and Gradle is not installed")
             runner(gradle+["--no-daemon"]+([] if allow_downloads else ["--offline"])+[":app:assembleRelease",
-                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"]],cwd=work,env=env)
+                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=3"],cwd=work,env=env)
             unsigned=work/"app"/"build"/"outputs"/"apk"/"release"/"app-release-unsigned.apk"
         else:raise BuildError("Unknown build method")
         if not unsigned.is_file() or unsigned.is_symlink():raise BuildError("Unsigned release APK was not produced")

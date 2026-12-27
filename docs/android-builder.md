@@ -46,7 +46,7 @@ The builder turns a reviewed, supported subset of Home Assistant dashboard confi
 
 ## Runtime contract
 
-The version-1 JSON manifest keys are `schema`, `app:{name,package}`, `capabilities:{music_assistant}`, `dashboards:[{id,title,views:[{id,title,cards}]}]`, and `compatibility:{exported_cards,omitted}`. The optional `appearance` object accepts only validated literal color, font-size, optional font-family name and radius tokens; the native Android runtime applies portable colors, scale and radius to both stations. A card contains `type`, and only supported literal entity IDs, display fields, nested cards/conditions, and explicit actions. The separate report contains counts and reviewed action records. Entity references are not credentials but can expose household layout; never publish actual manifests/APKs.
+The version-1 JSON manifest keys are `schema`, `app:{name,package}`, `capabilities:{music_assistant}`, `dashboards:[{id,title,views:[{id,title,cards}]}]`, and `compatibility:{exported_cards,omitted}`. The optional `appearance` object accepts validated literal color, bounded font-size, optional font-family name, radius and layout-style tokens; the native Android runtime applies portable colors, scale and radius to both stations. A card contains `type`, and only supported literal entity IDs, display fields, nested cards/conditions, and explicit actions. The optional `lighting_adapter` object is separately authored and validated against the exported dashboard (see below). The separate report contains counts and reviewed action records. Entity references are not credentials but can expose household layout; never publish actual manifests/APKs.
 
 The direct runtime is a dependency-free native Java Android project with `app/src/main/AndroidManifest.xml` (or `src/main/AndroidManifest.xml`), `java/`, optional `res/` and `assets/`. Activity class names must be fully-qualified. Minimum Android API 26; target API 35. The template should not hardcode the final APK package ID; Java class packages may remain constant and code should not assume generated R Java package naming. Only the validated manifest metadata determines the application's installed package and label.
 
@@ -73,3 +73,35 @@ Use `haqt-android export ... --lighting-adapter adapter.json --reviewed` after r
 ### Portable appearance
 
 In the portable palette, `layout_style` can be `standard` or `segmented`, and `secondary` can be a literal #RRGGBB decoration color. Existing exports remain compatible. Native screen geometry varies by width, with compact expandable fixtures and shared palette for home and music. No custom JS/CSS is executed.
+
+#### Optional whole-room contract
+
+To display the reviewed room panel, add a `room` object to the explicitly supplied lighting adapter. Example:
+
+```json
+{
+  "dashboard": "dashboard-0",
+  "view": "bridge",
+  "apply_script": "script.example_room_static",
+  "return_script": "script.example_room_resume",
+  "state": "switch.example_room_static_active",
+  "selection": "input_text.example_room_selection",
+  "all_on_script": "script.example_room_on",
+  "all_off_script": "script.example_room_off"
+}
+```
+
+Dashboard and view IDs must exist in the translated export. The four scripts must be distinct from one another and the fixture script. Room apply sends the same bounded color, Kelvin and percentage fields as the fixture script, with `command: white_on` and without a fixture target; resume and all-on/off have empty payloads. All Off asks for confirmation. The state entity is read-only; selection is read-only optional display data in JSON form (`rgb`, `kelvin`, `brightness`). These scripts are installation-specific and explicitly configured, never inferred or distributed with personal entity IDs.
+
+### Optional real This Device player
+
+The dependency-free default Java pipeline remains available for remote control. The Gradle local-player variant requires Java 21, Gradle 9.7.1 and Android SDK platform/build tools 37 (as requested by the pinned upstream SDK). Check out the official [Music Assistant mobile-app repository](https://github.com/music-assistant/mobile-app) at the reviewed Sendspin release:
+
+```sh
+git clone --depth 1 --branch sendspin-v0.2.0 https://github.com/music-assistant/mobile-app.git sendspin-source
+git -C sendspin-source rev-parse HEAD
+# Expected b490f94a9e167da1a6ca12724cf0bfd55785a8f0
+haqt-android build --method gradle --sendspin-source ./sendspin-source   --sdk "$ANDROID_SDK_ROOT" --jdk "$JAVA_HOME" --template ./android-runtime   --manifest haqt-dashboard.json --keystore personal.jks --output haqt-local.apk --allow-downloads
+```
+
+Gradle must be on PATH. Omitting `--allow-downloads` reuses an existing verified build cache offline; the builder rejects a modified or wrong-revision SDK source tree. The upstream SDK is Apache-2.0 and is built from source rather than needing a GitHub package token. Choose Music Assistant → player selector → Enable This Device, wait for the real server-assigned player to become available, then select it. The native client uses the configured server's trusted HTTPS/WSS origin and token, the official encrypted Sendspin pairing path, device-specific Android Keystore identity, device audio decoding and AudioTrack. No other phone's private player is substituted, and enabling does not start music. When the device leaves the foreground or loses its registration, its selected player is cleared rather than silently redirected to another speaker. Foreground phone playback is experimental; background/screen-off and actual speaker validation remain outstanding. No platform permission for room microphone capture is required.
