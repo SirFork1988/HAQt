@@ -172,6 +172,9 @@ class Window(QMainWindow):
   actions=QHBoxLayout();self.actions_row=actions
   self.tools_button=QToolButton();self.tools_button.setText('Tools & appearance');self.tools_button.setMinimumHeight(48);self.tools_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred);self.tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
   menu=QMenu(self.tools_button);menu.addAction('Appearance',self.appearance);menu.addAction('Diagnostics / Send Bug Report',self.bug_report);menu.addAction('Export Android dashboard',self.export_android);menu.addAction('Compatibility',self.compat);menu.addAction('Inspect custom',lambda:InspectorDialog(self).exec());menu.addAction('Open original web view',self.open_view)
+  from .home_tools import TOOLS
+  home_menu=menu.addMenu('Home Tools')
+  for key,title in TOOLS.items():home_menu.addAction(title,lambda _checked=False,k=key:self.open_home_tool(k))
   self.tools_button.setMenu(menu);self.tools_menu=menu;actions.addWidget(self.tools_button,1)
   if music_server:
    actions.addWidget(button('Music Assistant',self.open_music,'amber'),1)
@@ -212,9 +215,15 @@ class Window(QMainWindow):
  def current(self):
   views=self.client.configs.get(self.current_dashboard,{}).get('views',[])
   return views[self.current_view] if 0<=self.current_view<len(views) else {}
+ def open_home_tool(self,tool,entity=''):
+  from .home_tools import show_home_tool
+  return show_home_tool(self,self.client,tool,entity)
  def open_view(self,path=None):
   if not path:
    view=self.current();path='/'+str(self.current_dashboard or 'lovelace')+'/'+str(view.get('path',self.current_view))
+  from .home_tools import home_tool_route
+  route=home_tool_route(path,self.client.base)
+  if route:return self.open_home_tool(*route)
   url=urljoin(self.client.base+'/',path)
   if url.startswith(('https://','http://')):QDesktopServices.openUrl(QUrl(url))
  def load_themes(self,result,error):
@@ -495,7 +504,10 @@ class Window(QMainWindow):
    else:self.open_view(path)
   elif kind=='url':
    url=a.get('url_path','')
-   if url.startswith(('http://','https://')):QDesktopServices.openUrl(QUrl(url))
+   from .home_tools import home_tool_route
+   route=home_tool_route(url,self.client.base)
+   if route:self.open_home_tool(*route)
+   elif url.startswith(('http://','https://')):QDesktopServices.openUrl(QUrl(url))
   elif kind=='assist':
    if a.get('start_listening'):
     from .voice import VoiceDialog

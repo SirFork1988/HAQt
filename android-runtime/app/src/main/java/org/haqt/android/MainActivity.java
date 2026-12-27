@@ -675,7 +675,7 @@ public final class MainActivity extends Activity {
     }
     private AssistantControls assistantControls;
     private AssistantControls assistant(){if(assistantControls==null)assistantControls=new AssistantControls(this,commands,()->api,()->new HashMap<>(states),()->refresh(false));return assistantControls;}
-    private boolean assistantKind(String kind){return set("script-args","script-form","assist","web-page").contains(kind);}
+    private boolean assistantKind(String kind){return set("script-args","script-form","assist","web-page","home-tool").contains(kind);}
     private View insightsCard(JSONObject c){
         LinearLayout p=surface();append(p,word(label(c.optString("name","Read-only insights"),100),16,text,true),0);
         append(p,word("Analyze the current Home Assistant snapshot through your configured AI task. No direct device commands.",13,muted,false),4);

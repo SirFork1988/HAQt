@@ -158,8 +158,11 @@ and identifiers; executing an insight sends only that selected snapshot and
 requested question to the configured Home Assistant AI task. The server's
 AI provider and its privacy policy govern subsequent processing. No automatic
 snapshot submission, guessed target or arbitrary service payload is allowed.
-Recognized HA system routes open the configured server in the external browser;
-they do not transfer the app token.
+The six recognized Home Tools routes open native pages in v9; only /config opens the configured server in the external browser without transferring the app token.
 
 Test your own server-backed forms, scheduled times, microphone and output
 before relying on the development alpha for wake-up alarms or announcements.
+
+### Native Home Tools (v9)
+
+Recognized `navigate` actions targeting `/history`, `/logbook`, `/energy`, `/map`, `/media-browser` and `/todo` map to native screens. History and activity query one selected entity in a bounded window; Energy honors configured statistics; Map renders local reported coordinates without external tiles. The Media and To-do action review IDs explicitly authorize their native workflow, not arbitrary services. Every playback or task mutation requires a new confirmation. Unreviewed media and to-do views remain read-only. Older manifests redirect the six legacy links into the native read-only tools. The only external system-page route is `/config`.

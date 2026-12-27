@@ -99,7 +99,7 @@ class Translator:
         if not isinstance(a,dict):return None
         from .assistant import action_record
         if (rich:=action_record(a)) is not None:
-            if rich['kind']=='web-page':return rich
+            if rich['kind']=='web-page' or rich['kind']=='home-tool' and 'confirmation' not in rich:return rich
             aid=digest(rich);rich.update(review_id=aid,enabled=aid in self.approved);self.review.append(dict(rich))
             if not rich['enabled']:self.issue('requires_action_review')
             return rich
@@ -259,7 +259,7 @@ class Translator:
             out["cards"]=[x for x in (self.card(child,depth+1) for child in children) if x is not None]
         # Entity-bound cards never gain actions by guessing absent targets.
         elif kind not in ("heading","empty","entities","glance","notice") and "entity" not in out:
-            if kind=='button' and out.get('tap_action',{}).get('kind') in ('service','script','navigate','script-args','script-form','assist','web-page'):pass
+            if kind=='button' and out.get('tap_action',{}).get('kind') in ('service','script','navigate','script-args','script-form','assist','web-page','home-tool'):pass
             else:self.issue("missing_entity");return self.notice('No supported literal control target.',c)
         self.counts[kind]+=1
         return out

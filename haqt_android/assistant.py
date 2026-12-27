@@ -1,6 +1,8 @@
 """Reviewed, bounded assistant controls; no executable templates or arbitrary target data."""
 import re
-WEB_PAGES=frozenset({'/history','/logbook','/energy','/map','/media-browser','/todo','/config'})
+HOME_TOOLS={'/history':'history','/logbook':'logbook','/energy':'energy','/map':'map','/media-browser':'media','/todo':'todo'}
+WEB_PAGES=frozenset({'/config',*HOME_TOOLS}) # legacy manifests remain readable; runtime redirects these locally
+MUTABLE_TOOLS=frozenset({'media','todo'})
 FIELD=re.compile(r'^[a-z][a-z0-9_]{0,63}$')
 BLOCKED=frozenset({'entity_id','target','device_id','area_id','service','service_data','url','command','script','domain','action','api_key','token','password','secret','access_token','shell','file','path'})
 def field_name(k):return isinstance(k,str) and bool(FIELD.fullmatch(k)) and k not in BLOCKED and not re.search(r'(?i)(?:secret|password|token|api_key)',k)
@@ -33,7 +35,9 @@ def action_record(a):
         if a.get('target') in (None,{}) and ('data' not in a or 'service_data' not in a or a['data']==a['service_data']) and data_ok(data):return {'kind':'script-args','service':service,'data':data,'confirmation':True}
     if kind=='haqt-script-form' and direct_script(service) and set(a)=={'action','service','fields'} and fields_ok(a['fields']):return {'kind':'script-form','service':service,'fields':a['fields'],'confirmation':True}
     if kind=='assist' and set(a)<={'action','pipeline_id','start_listening'} and pipeline_ok(a.get('pipeline_id')) and type(a.get('start_listening')) is bool:return {'kind':'assist','pipeline':a['pipeline_id'],'voice':a['start_listening'],'confirmation':True}
-    if kind=='navigate' and a.get('navigation_path') in WEB_PAGES:return {'kind':'web-page','path':a['navigation_path']}
+    if kind=='navigate' and a.get('navigation_path') in HOME_TOOLS:
+        tool=HOME_TOOLS[a['navigation_path']];return {'kind':'home-tool','tool':tool,**({'confirmation':True} if tool in MUTABLE_TOOLS else {})}
+    if kind=='navigate' and a.get('navigation_path')=='/config':return {'kind':'web-page','path':'/config'}
     return None
 def insights_record(c):
     from .exporter import entity,literal_label
@@ -43,6 +47,11 @@ def insights_record(c):
     return {'type':'assistant-insights','name':name,'task_entity':e,'entities':rows,'confirmation':True}
 def verify(a):
     from .exporter import digest
+    if a.get('kind')=='home-tool':
+        tool=a.get('tool')
+        if tool not in HOME_TOOLS.values():return False
+        if tool not in MUTABLE_TOOLS:return set(a)=={'kind','tool'}
+        return set(a)=={'kind','tool','confirmation','enabled','review_id'} and a.get('confirmation') is True and type(a.get('enabled')) is bool and digest({'kind':'home-tool','tool':tool,'confirmation':True})==a.get('review_id')
     if a.get('kind')=='web-page':return set(a)=={'kind','path'} and a.get('path') in WEB_PAGES
     if type(a.get('enabled')) is not bool or a.get('confirmation') is not True:return False
     base={k:v for k,v in a.items() if k not in ('review_id','enabled')}

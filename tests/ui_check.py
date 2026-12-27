@@ -20,7 +20,7 @@ class Mock(QObject):
  def template(self,t,cb):cb('Mock template');return 2
  def unsubscribe(self,i):pass
  def close(self):pass
-app=QApplication([])
+app=QApplication.instance() or QApplication([])
 class UI(unittest.TestCase):
  def setUp(self):
   self.c=Mock();self.w=Window(self.c);self.w.show();QTest.qWait(100)

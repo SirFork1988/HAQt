@@ -119,6 +119,16 @@ final class AssistSocket implements AutoCloseable {
         private static final SecureRandom RANDOM=new SecureRandom();
         private static final int FRAME_LIMIT=1_000_000;
         private void sendJson(JSONObject value)throws Exception {send(1,value.toString().getBytes(StandardCharsets.UTF_8));}
+        Object toolQuery(String command,JSONObject args)throws Exception {
+            if(!HomeToolsPolicy.query(command,args))throw new IllegalArgumentException("Unsupported Home Tools query.");
+            JSONObject message=new JSONObject(args.toString()).put("id",2).put("type",command);socket.setSoTimeout(20000);exchangeDeadline=android.os.SystemClock.elapsedRealtime()+25000;sendJson(message);
+            for(int i=0;i<200;i++){
+                JSONObject r=readMessage();if(r.optInt("id",-1)!=2||!"result".equals(r.optString("type")))continue;
+                if(!r.optBoolean("success",false)){JSONObject error=r.optJSONObject("error");String code=error==null?"unavailable":error.optString("code","unavailable");if(!code.matches("[a-z0-9_]{1,60}"))code="unavailable";throw new HomeToolException(code);}
+                return r.opt("result");
+            }throw new IOException("No matching Home Assistant response.");
+        }
+        static final class HomeToolException extends IOException {final String code;HomeToolException(String c){super("Home Assistant could not provide this data ("+c+").");code=c;}}
         interface Listener {void event(String type,JSONObject data) throws Exception;}
         void run(String pipeline,String text,boolean voice,Listener listener)throws Exception{
             if(pipeline==null||!pipeline.matches("[A-Za-z0-9_-]{1,128}")||(!voice&&(text==null||text.trim().isEmpty()||text.length()>1000)))throw new IllegalArgumentException("Invalid Assist request.");

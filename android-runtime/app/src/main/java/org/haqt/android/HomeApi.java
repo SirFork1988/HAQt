@@ -56,6 +56,14 @@ final class HomeApi {
         if(!"https".equalsIgnoreCase(u.getScheme())||!base.getRawAuthority().equalsIgnoreCase(u.getRawAuthority())||u.getRawUserInfo()!=null||u.getFragment()!=null||u.getRawPath()==null||!u.getRawPath().startsWith("/api/tts_proxy/")||u.getRawPath().contains(".."))throw new IOException("Assist audio URL is not from the configured Home Assistant TTS endpoint.");
         HttpsURLConnection c=(HttpsURLConnection)u.toURL().openConnection();try{c.setConnectTimeout(6500);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestProperty("Authorization","Bearer "+token);if(c.getResponseCode()!=200)throw new IOException("Assist audio unavailable.");String type=c.getContentType();if(type==null||!type.startsWith("audio/"))throw new IOException("Assist audio was not an audio response.");try(InputStream in=c.getInputStream()){return readBounded(in,5000000);}}finally{c.disconnect();}
     }
+    Object homeToolQuery(String command,JSONObject args)throws Exception {
+        if(!HomeToolsPolicy.query(command,args))throw new IllegalArgumentException("Unsupported Home Tools query.");
+        try(AssistSocket ws=new AssistSocket(origin,token)){return ws.toolQuery(command,args);}
+    }
+    void homeToolService(String service,JSONObject input)throws Exception {
+        if(!HomeToolsPolicy.invocation(service,input))throw new IllegalArgumentException("Unsupported Home Tools action.");
+        service(service,input);
+    }
     AssistSocket openAssist() throws Exception {return new AssistSocket(origin,token);}
     private String request(String method,String path,JSONObject input,int limit) throws Exception {return request(method,path,input,limit,8500);}
     private String request(String method,String path,JSONObject input,int limit,int timeout) throws Exception {

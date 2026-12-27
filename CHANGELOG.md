@@ -28,6 +28,16 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Native Home Tools — desktop and Android v9 (0.1.8-alpha-local) — 2026-12-27
+
+- Native History and Activity/logbook with selected entity and bounded date window, recorded state rows and numeric history plots.
+- Native Energy using configured recorder statistics; accurately reports when unconfigured.
+- Local-only Map plots reported device/zone coordinates without external tile services.
+- Native Media Browser lists server-returned sources/folders; playing on a supported player requires explicit confirmation.
+- Native To-do lists with add, rename/edit, complete/reopen and remove where supported; reviewed Android actions and explicit confirmation required.
+- Actual Home Assistant Settings remains an external administrative handoff; six ordinary Home Tools no longer open a browser.
+- Integrated host and portrait tests passed; actual server read-only capabilities confirmed. Live media playback and task mutations remain user-tested.
+
 ## Android 0.1.7-alpha-local (version code 8) — 2026-12-27
 
 ### Added

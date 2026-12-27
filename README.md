@@ -488,6 +488,10 @@ The reviewed room-wide adapter optionally exposes Set Static Color with the same
 
 See [the Android builder guide](docs/android-builder.md) for the pinned official Sendspin SDK checkout, JDK 21, Gradle and Android SDK prerequisites. Use the optional `--method gradle --sendspin-source /path/to/source` path for this player; the Java-only direct path remains smaller and requires no Kotlin dependencies.
 
-### Reviewed AI Assistant controls (Android v8)
+### Reviewed AI Assistant controls (Android v8+)
 
 Time-only schedule entities can be edited with a native time picker. A reviewed adapter can provide typed literal script arguments or a limited form, preview/execute confirmation, server responses, reviewed text and foreground voice Assist, read-only insight snapshots, and same-origin system links. Voice capture is opt-in, stops on leaving the app, and lasts at most 15 seconds per invocation. Actual supported pipelines and script fields are determined by the reviewed configuration; no instance-specific scripts or identifiers are included. Real-device voice/audio and action acceptance remain to be tested.
+
+### Native Home Tools (desktop and Android v9)
+
+History, Activity/Logbook, Energy, Map, Media Browser and To-do are native screens rather than web links. Desktop offers them in Tools & appearance; Android exports recognized Home Tools routes. Query windows and result counts are bounded. Energy uses configured recorder statistics (reports unconfigured if none), and the Map is a local coordinate/zone schematic without external tiles. Media browsing follows server-returned sources; supported playback and to-do mutations require explicit confirmation and Android export review. Actual Settings can open the existing Home Assistant administrative interface. These are native workflows, not exact replicas of every feature in the original application.

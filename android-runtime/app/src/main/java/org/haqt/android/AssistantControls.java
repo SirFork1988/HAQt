@@ -20,7 +20,7 @@ final class AssistantControls {
  static final int MIC_REQUEST=7302;
  static final String[] TASKS={"Home snapshot","Troubleshoot lights","Music & TV status","Ask"};
  private final Activity activity;private final Executor worker;private final Supplier<HomeApi> home;private final Supplier<Map<String,JSONObject>> states;private final Runnable refreshed;
- private volatile VoiceRun voice;private JSONObject pendingVoice;private String pendingTitle;private AlertDialog activeDialog;
+ private HomeTools homeTools;private volatile VoiceRun voice;private JSONObject pendingVoice;private String pendingTitle;private AlertDialog activeDialog;
  AssistantControls(Activity a,Executor w,Supplier<HomeApi> h,Supplier<Map<String,JSONObject>> s,Runnable refreshed){activity=a;worker=w;home=h;states=s;this.refreshed=refreshed;}
  private void ui(Runnable r){activity.runOnUiThread(()->{if(!activity.isFinishing()&&!activity.isDestroyed())r.run();});}
  private String safe(String s,int n){return s==null?"":s.length()>n?s.substring(0,n):s;}
@@ -31,11 +31,12 @@ final class AssistantControls {
  private ScrollView scroller(LinearLayout body){ScrollView s=new ScrollView(activity);s.addView(body);return s;}
  private void show(AlertDialog d){if(activeDialog!=null&&activeDialog.isShowing())activeDialog.dismiss();activeDialog=d;d.show();}
  private void notice(String s){Toast.makeText(activity,s,Toast.LENGTH_LONG).show();}
- boolean enabled(JSONObject a){return home.get()!=null&&(AssistantPolicy.approved(a)||a!=null&&"web-page".equals(a.optString("kind"))&&AssistantPolicy.PAGES.contains(a.optString("path")));}
+ boolean enabled(JSONObject a){return home.get()!=null&&(HomeToolsPolicy.route(a)!=null||AssistantPolicy.approved(a)||a!=null&&"web-page".equals(a.optString("kind"))&&"/config".equals(a.optString("path")));}
  void launch(JSONObject a,String title){
   HomeApi api=home.get();if(api==null||!enabled(a)){notice("Connect to Home Assistant and review this control first.");return;}
+  String tool=HomeToolsPolicy.route(a);if(tool!=null){if(homeTools!=null)homeTools.dismiss();homeTools=new HomeTools(activity,worker,api,tool,HomeToolsPolicy.mutationReviewed(a));homeTools.show();return;}
   switch(a.optString("kind")){
-   case "web-page":try{activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(api.origin+a.optString("path"))));}catch(Exception e){notice("No browser available.");}return;
+   case "web-page":if(!"/config".equals(a.optString("path")))return;try{activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(api.origin+a.optString("path"))));}catch(Exception e){notice("No browser available.");}return;
    case "script-args":confirmScript(a,a.optJSONObject("data"),title);return;
    case "script-form":scriptForm(a,title);return;
    case "assist":if(a.optBoolean("voice"))requestVoice(a,title);else textAssist(a,title);return;
@@ -93,7 +94,7 @@ final class AssistantControls {
   LinearLayout l=form();run.output=word(mic?"Preparing microphone…":"Waiting for Assist…");l.addView(run.output);Button finish=button("Finish speaking");finish.setEnabled(false);finish.setVisibility(mic?View.VISIBLE:View.GONE);finish.setOnClickListener(v->run.finish());run.finishButton=finish;l.addView(finish);run.play=button("Play response audio");run.play.setVisibility(View.GONE);run.play.setOnClickListener(v->run.play());l.addView(run.play);
   AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(title).setView(scroller(l)).setNegativeButton("Close",null).create();run.dialog=dialog;dialog.setOnDismissListener(d->run.cancel());show(dialog);new Thread(run::start,"haqt-assist-session").start();
  }
- void stop(){pendingVoice=null;pendingTitle=null;VoiceRun run=voice;if(run!=null)run.cancel();if(activeDialog!=null&&activeDialog.isShowing())activeDialog.dismiss();}
+ void stop(){if(homeTools!=null){homeTools.dismiss();homeTools=null;}pendingVoice=null;pendingTitle=null;VoiceRun run=voice;if(run!=null)run.cancel();if(activeDialog!=null&&activeDialog.isShowing())activeDialog.dismiss();}
  private final class VoiceRun {
   final HomeApi api;final String pipeline,question;final boolean mic;volatile boolean canceled,stopMic;volatile AssistSocket socket;volatile AudioRecord recorder;volatile Thread capture;volatile String ttsUrl;volatile MediaPlayer player;volatile File audioFile;TextView output;Button finishButton,play;AlertDialog dialog;
   VoiceRun(HomeApi a,String p,String q,boolean m){api=a;pipeline=p;question=q;mic=m;}
