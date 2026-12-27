@@ -4,6 +4,8 @@
 
 See [CHANGELOG.md](CHANGELOG.md) for versioned changes and known limitations.
 
+[View the complete desktop, HAMC and Android screenshot gallery (12 images)](docs/screenshots.md).
+
 **Your dashboards. Your devices. A lightweight native client.**
 
 HAQt is an unofficial, native Qt Widgets desktop client for Home Assistant,
