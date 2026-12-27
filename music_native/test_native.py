@@ -43,7 +43,10 @@ class TestMA(unittest.TestCase):
         client.close()
     def test_image_policy(self):
         self.assertIsNone(image_proxy({"image":{"path":"https://other.example.invalid/token"}},"https://music.example.invalid"))
-        self.assertTrue(image_proxy({"image":{"proxy_id":"0"*64}},"https://music.example.invalid").startswith("https://music.example.invalid"))
+        self.assertEqual(image_proxy({"image":{"proxy_id":"0"*64}},"https://music.example.invalid"),"https://music.example.invalid/imageproxy/"+"0"*64+"?size=256")
+        self.assertIsNone(image_proxy({"image":{"proxy_id":"0"*64}},"https://music.example.invalid",192))
+        self.assertEqual(image_proxy({"image_url":"http://internal.invalid/imageproxy/"+"a"*64+"?size=80"},"https://music.example.invalid",512),"https://music.example.invalid/imageproxy/"+"a"*64+"?size=512")
+        self.assertIsNone(image_proxy({"image_url":"https://evil.invalid/other/"+"a"*64},"https://music.example.invalid"))
     def test_private_endpoint_settings(self):
         class FakeOSWallet:
             def __init__(self):self.values={}
@@ -81,6 +84,13 @@ class TestMA(unittest.TestCase):
             self.assertEqual(sock.sent,[])
             self.assertFalse(hasattr(sock,"url"))
             client.close()
+    def test_lyrics_view_data(self):
+        track={"media_type":"track","item_id":"sample","provider":"library","metadata":{"lyrics":"Sample <literal>","lrc_lyrics":"[00:03.50]Synthetic line"}}
+        self.assertIsNone(lyrics_track({"active":False,"current_item":{"media_item":track}}))
+        self.assertEqual(lyrics_track({"active":True,"current_item":{"media_item":track}}),track)
+        self.assertEqual(lyrics_display(track),("Lyrics • timestamps","00:03   Synthetic line"))
+        self.assertEqual(lyrics_display(track,["Sample <literal>",None]),("Lyrics","Sample <literal>"))
+        self.assertEqual(lyrics_display(track,[None,None]),("Lyrics",""))
     def test_time(self):
         self.assertEqual(time_fmt(3661),"1:01:01")
 if __name__=="__main__":unittest.main()

@@ -1,0 +1,52 @@
+# Changelog
+
+Notable changes to HAQt are recorded here. Development alphas are not stable releases. Android version codes are tracked separately from the desktop Python package version; a private APK upgrade must retain its package identifier and signing key.
+
+## Android 0.1.3-alpha-local (version code 4) — 2026-12-27
+
+### Added
+- Search by result type: all music, tracks, albums, artists, playlists, library genres, and library radio stations, with Library/Spotify/Both where supported.
+- Open library genres to browse mapped tracks; search category, source, results, and scroll position are preserved when returning to the previous level.
+
+- Lyrics viewer on desktop and Android using selected-track metadata or the Music Assistant lyrics API on explicit request; plain and timestamped lyrics, unavailable state, and safe dismissal.
+- Now Playing artwork and library/queue thumbnails on both desktop and Android using bounded same-origin requests.
+
+### Fixed
+- The previous local-playback APK omitted the required Android coroutine dispatcher. Include the dispatcher, check it at startup, contain asynchronous failures, and show privacy-safe diagnostic codes rather than abrupt exits. Physical playback still requires retest.
+- Use Music Assistant's supported 80/160/256/512px artwork sizes instead of invalid 192px requests; confirmed successful actual server responses for album and track artwork.
+
+### Changed
+- Rename local playback activation to Enable Your Device for Playback and disable to Disable Your Device Playback.
+- Larger, more readable red embossed serif HAQt launcher icon on a transparent background, arranged in stacked lettering for small circular and rounded launcher masks.
+
+## Android 0.1.2-alpha-local (version code 3) — 2026-12-27
+
+### Added
+- Native touch color wheel for fixtures and optional reviewed whole-room static override, with hue/saturation, white temperature, brightness, and rotation restoration.
+- Explicitly reviewed room adapter for Set Static Color, Switch to Regular Mode, All On and confirmed All Off; no instance-specific scripts inferred from untrusted dashboards.
+- Dedicated Now Playing screen with transport, seek, mute, volume and supported queue shuffle, repeat, crossfade and autoplay.
+- Library and Spotify search, collection drill-down and Back navigation preserving previous results.
+- Optional source-pinned official Sendspin Gradle build for foreground local playback; encrypted pairing and exact server-assigned identity, no autoplay. Dependency-free Java build remains available for remote control.
+
+### Known limitations
+- Foreground phone playback and actual controls require physical-device validation. Background playback not yet implemented.
+- Dashboard conversion preserves supported native controls, not arbitrary custom web rendering or scripts.
+
+## Android 0.1.1-alpha (version code 2) — 2026-12-27
+
+### Added
+- Compact expandable fixture cards with brightness, RGB, white temperature, reported effects and supported transition settings.
+- Portable segmented visual style, secondary accent token and adaptive station navigation across Home Assistant and Music Assistant.
+- Optional reviewed fixture static/rotation adapter, native Music player and library deck, and phone-connected media key handling when the Music station is foregrounded.
+- Red embossed launcher artwork.
+
+## Desktop 0.1.0a0 and Android 0.1.0-alpha (version code 1) — 2026-12-27
+
+### Added
+- Initial native Qt Widgets desktop app with authenticated Home Assistant and optional Music Assistant integration.
+- Responsive dashboard layout, imported theme colors, font and radius, standard native cards and explicit custom-card compatibility reporting.
+- Safe, review-based custom card inspection without executing arbitrary JavaScript.
+- Diagnostics, bounded verbose logs, compositing/compatibility report preview and user-controlled bug reporting.
+- Android exporter and private signed APK builder, validated manifests and portable native theme with optional Music Assistant.
+- Back navigation for desktop music search and collections that preserves results instead of resetting search.
+- Separate private device connection data and local signing keys; no personal manifests, credentials or APKs committed.

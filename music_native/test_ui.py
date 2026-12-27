@@ -110,4 +110,26 @@ class TestUi(unittest.TestCase):
         self.assertEqual(w.library_model.rows,original_rows)
         self.assertEqual(w.selected()["item_id"],playlist["item_id"])
         self.assertEqual(w.page,"Playlists");self.assertFalse(w.back.isVisible())
+    def test_lyrics_button_is_explicit_and_read_only(self):
+        from PySide6.QtWidgets import QPlainTextEdit
+        w=self.w
+        self.assertFalse(w.lyrics.isEnabled())
+        track={"name":"Synthetic track","item_id":"sample","provider":"library","media_type":"track"}
+        w.current_queue={"active":True,"current_item":{"media_item":track}}
+        w.refresh_enable()
+        self.assertTrue(w.lyrics.isEnabled())
+        original_call=self.api.call
+        def fixture_call(cmd,args=None,done=None,failed=None):
+            if cmd=="metadata/get_track_lyrics":
+                self.api.commands.append((cmd,args))
+                done([None,"[00:09.00]Synthetic text"])
+                return "mock-read"
+            return original_call(cmd,args,done,failed)
+        self.api.call=fixture_call
+        before=len(self.api.commands);w.lyrics.click();self.app.processEvents()
+        self.assertEqual(self.api.commands[before:],[("metadata/get_track_lyrics",{"track":track})])
+        dialog=w._lyrics_dialog
+        self.assertEqual(dialog.findChild(QPlainTextEdit).toPlainText(),"00:09   Synthetic text")
+        dialog.close();self.app.processEvents()
+        self.assertIsNone(w._lyrics_dialog)
 if __name__=="__main__":unittest.main()

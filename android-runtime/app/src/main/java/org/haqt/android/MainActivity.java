@@ -68,11 +68,17 @@ public final class MainActivity extends Activity {
     private int maOffset=0;
     private volatile int maGeneration=0;
     private boolean maSearching=false, maBigNowPlaying=false;
-    private String maSearchSource="both";
+    private String maSearchSource="both", maSearchType="all";
+    private static final String[] MA_SEARCH_TYPES={"all","track","album","artist","playlist","genre","radio"};
+    private static final String[] MA_SEARCH_LABELS={"All music","Tracks","Albums","Artists","Playlists","Genres","Radio stations"};
     private JSONObject maCollection;
     private final ArrayDeque<MusicLevel> maHistory=new ArrayDeque<>();
-    private android.graphics.Bitmap maArtBitmap;
-    private String maArtKey="", maArtPending="";
+    private final ExecutorService artWorker=Executors.newFixedThreadPool(2);
+    private final LinkedHashMap<String,android.graphics.Bitmap> maArtCache=new LinkedHashMap<>(32,.75f,true);
+    private final Map<String,ArrayList<java.lang.ref.WeakReference<ImageView>>> maArtPending=new HashMap<>();
+    private final LinkedHashMap<String,Long> maArtFailed=new LinkedHashMap<>();
+    private void clearMusicArt(){maArtCache.clear();maArtPending.clear();maArtFailed.clear();}
+
 
     private static final int MA_PAGE=24;
     private volatile HomeApi api;
@@ -168,7 +174,7 @@ public final class MainActivity extends Activity {
         active=false;handler.removeCallbacks(poll);disableLocalDevice();super.onStop();
     }
     @Override protected void onDestroy() {
-        disableLocalDevice();generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();super.onDestroy();
+        disableLocalDevice();generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();artWorker.shutdownNow();super.onDestroy();
     }
     private void loadViews() {
         views.clear();
@@ -1066,12 +1072,12 @@ public final class MainActivity extends Activity {
             append(body,routes,8);
             if(!maQueueOpen){
                 append(body,musicPill(maSearching?"Search in "+musicSearchLabel():"Search Library & Spotify",true,()->globalMusicSearch()),8);
-                if(maSearching)append(body,word("Source: "+musicSearchLabel(),12,muted,false),4);
+                if(maSearching)append(body,word("Source: "+musicSearchLabel()+"  •  "+musicSearchTypeLabel(maSearchType),12,muted,false),4);
                 LinearLayout search=horizontal();
                 Button filter=musicPill(maFilter.isEmpty()?"⌕  Filter "+musicLibraryLabel().toLowerCase(Locale.ROOT):"⌕  "+label(maFilter,38),false,()->{if(maSearching)globalMusicSearch();else musicFilter();});
                 search.addView(filter,new LinearLayout.LayoutParams(0,-2,1));
                 if(!maFilter.isEmpty()){
-                    Button clear=musicPill("×",false,()->{maFilter="";maOffset=0;maLibrary=new JSONArray();changeMusicView();});
+                    Button clear=musicPill("×",false,()->{if(maSearching&&!maHistory.isEmpty()){backMusic();return;}maSearching=false;maFilter="";maOffset=0;maLibrary=new JSONArray();changeMusicView();});
                     clear.setContentDescription("Clear library filter");
                     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(48),-2);lp.setMarginStart(dp(6));search.addView(clear,lp);
                 }
@@ -1085,7 +1091,7 @@ public final class MainActivity extends Activity {
                 addWeighted(pages,pageNumber,6);
                 Button next=musicPill("Next ›",false,()->{maOffset+=MA_PAGE;changeMusicView();});next.setEnabled(maLibrary.length()>=MA_PAGE);
                 addWeighted(pages,next,6);append(body,pages,8);
-                }else append(body,word("Up to 12 results per category; refine your query for more.",12,muted,false),7);
+                }else append(body,word("all".equals(maSearchType)?"Up to 12 results per category; genres and radio come from your library.":"Up to 24 results; refine your query for more.",12,muted,false),7);
             } else renderMusicItems(maQueue,true);
         }
         // HA-integrated players are deliberately secondary, not interleaved with the direct MA library.
@@ -1098,19 +1104,32 @@ public final class MainActivity extends Activity {
         }
     }
     private String musicSearchLabel(){return "spotify".equals(maSearchSource)?"Spotify":"library".equals(maSearchSource)?"Library":"Library + Spotify";}
+    private static String musicSearchTypeLabel(String value){
+        for(int i=0;i<MA_SEARCH_TYPES.length;i++)if(MA_SEARCH_TYPES[i].equals(value))return MA_SEARCH_LABELS[i];
+        return MA_SEARCH_LABELS[0];
+    }
+    private static boolean librarySearchType(String type){return "genre".equals(type)||"radio".equals(type);}
+    private static String searchResultGroup(String type){return "radio".equals(type)?"radio":type+"s";}
+    private static JSONArray musicSearchTypes(String type,String source){
+        JSONArray result=new JSONArray();
+        if(!"all".equals(type))return result.put(type);
+        for(String candidate:MA_SEARCH_TYPES)if(!"all".equals(candidate)&&(!"spotify".equals(source)||!librarySearchType(candidate)))result.put(candidate);
+        return result;
+    }
     private static String collectionCommand(JSONObject o){
         if(o==null||!o.has("item_id")||o.optString("provider","").isEmpty())return null;
         switch(o.optString("media_type","")){
             case "album":return "music/albums/album_tracks";
             case "artist":return "music/artists/artist_tracks";
             case "playlist":return "music/playlists/playlist_tracks";
+            case "genre":return "library".equals(o.optString("provider"))&&o.optString("item_id").matches("[0-9]{1,18}")?"music/genres/tracks":null;
             default:return null;
         }
     }
     private final class MusicLevel{
         final boolean searching=maSearching, queue=maQueueOpen;
         final JSONObject collection=maCollection;
-        final String type=maType,filter=maFilter,source=maSearchSource;
+        final String type=maType,filter=maFilter,source=maSearchSource,searchType=maSearchType;
         final int offset=maOffset,position=scroll==null?0:scroll.getScrollY();
         final JSONArray rows=maLibrary;
     }
@@ -1127,27 +1146,53 @@ public final class MainActivity extends Activity {
         if(maHistory.isEmpty())return;
         MusicLevel level=maHistory.pop();maGeneration++;maBusy=false;
         maSearching=level.searching;maQueueOpen=level.queue;maCollection=level.collection;
-        maType=level.type;maFilter=level.filter;maSearchSource=level.source;maOffset=level.offset;maLibrary=level.rows;
+        maType=level.type;maFilter=level.filter;maSearchSource=level.source;maSearchType=level.searchType;maOffset=level.offset;maLibrary=level.rows;
         maStatus="Restored previous music results";render(false);
         if(scroll!=null)scroll.post(()->scroll.scrollTo(0,level.position));
     }
     private void globalMusicSearch(){
-        LinearLayout panel=vertical();panel.setPadding(dp(20),dp(5),dp(20),dp(5));
-        EditText query=new EditText(this);query.setHint("Artist, album, playlist or track");query.setSingleLine(true);
+        LinearLayout panel=vertical();panel.setPadding(dp(20),dp(5),dp(20),dp(8));
+        EditText query=new EditText(this);query.setHint("Search music by name");query.setSingleLine(true);
         query.setText(maSearching?maFilter:"");
+        append(panel,query,6);
+        append(panel,word("Result type",13,muted,true),8);
+        Spinner category=new Spinner(this,Spinner.MODE_DROPDOWN);
+        ArrayAdapter<String> choices=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,MA_SEARCH_LABELS);
+        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        category.setAdapter(choices);
+        for(int i=0;i<MA_SEARCH_TYPES.length;i++)if(MA_SEARCH_TYPES[i].equals(maSearchType))category.setSelection(i);
+        append(panel,category,5);
+        append(panel,word("Search source",13,muted,true),8);
         RadioGroup sources=new RadioGroup(this);sources.setOrientation(RadioGroup.VERTICAL);
         String[] names={"Library + Spotify","Library only","Spotify only"},ids={"both","library","spotify"};
         int[] viewIds={View.generateViewId(),View.generateViewId(),View.generateViewId()};
-        for(int i=0;i<3;i++){RadioButton choice=new RadioButton(this);choice.setId(viewIds[i]);choice.setText(names[i]);sources.addView(choice);if(ids[i].equals(maSearchSource))sources.check(viewIds[i]);}
-        append(panel,query,6);append(panel,sources,5);
-        new AlertDialog.Builder(this).setTitle("Search music").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Search",(dialog,n)->{
-            String text=query.getText().toString().trim();if(text.isEmpty())return;
-            // Accept plain search text, not URLs which MA can otherwise resolve into arbitrary sources.
-            if(text.contains("://")){Toast.makeText(this,"Enter a title or artist instead of a URL.",Toast.LENGTH_LONG).show();return;}
+        RadioButton[] sourceButtons=new RadioButton[3];
+        for(int i=0;i<3;i++){RadioButton choice=new RadioButton(this);choice.setId(viewIds[i]);choice.setText(names[i]);sources.addView(choice);sourceButtons[i]=choice;if(ids[i].equals(maSearchSource))sources.check(viewIds[i]);}
+        append(panel,sources,5);
+        TextView note=word("",12,muted,false);append(panel,note,6);
+        category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View view,int index,long id){
+                boolean local=librarySearchType(MA_SEARCH_TYPES[index]);
+                sourceButtons[0].setEnabled(!local);sourceButtons[2].setEnabled(!local);
+                if(local)sources.check(viewIds[1]);
+                note.setText(local?"Music Assistant searches saved library genres and radio stations only. Open a genre to browse its mapped tracks.":"Choose a category to search for matching names. All music also includes saved library genres and stations.");
+            }
+            public void onNothingSelected(AdapterView<?> parent){}
+        });
+        ScrollView wrapper=new ScrollView(this);wrapper.addView(panel);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Search music").setView(wrapper).setNegativeButton("Cancel",null).setPositiveButton("Search",null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String text=query.getText().toString().trim();
+            if(text.isEmpty()){query.setError("Enter a search term");return;}
+            if(text.contains("://")){query.setError("Enter a title or artist instead of a URL");return;}
+            String type=MA_SEARCH_TYPES[category.getSelectedItemPosition()];
+            String source="both";
+            for(int i=0;i<3;i++)if(sources.getCheckedRadioButtonId()==viewIds[i])source=ids[i];
+            if(librarySearchType(type))source="library";
             snapshotMusic();maCollection=null;maQueueOpen=false;maSearching=true;maOffset=0;maFilter=label(text,120);maLibrary=new JSONArray();
-            for(int i=0;i<3;i++)if(sources.getCheckedRadioButtonId()==viewIds[i])maSearchSource=ids[i];
-            changeMusicView();
-        }).show();
+            maSearchType=type;maSearchSource=source;dialog.dismiss();changeMusicView();
+        }));
+        dialog.show();
     }
     private static String artworkProxy(JSONObject item){
         if(item==null)return "";
@@ -1157,26 +1202,34 @@ public final class MainActivity extends Activity {
         JSONArray nested=metadata==null?null:metadata.optJSONArray("images");
         if(nested!=null)for(int i=0;i<Math.min(12,nested.length());i++)if(nested.optJSONObject(i)!=null)images.add(nested.optJSONObject(i));
         for(JSONObject image:images){
-            String key=image.optString("proxy_id","");if(key.matches("[a-fA-F0-9]{64}"))return key;
+            String key=image.optString("proxy_id","");if(key.matches("[a-fA-F0-9]{64}"))return key.toLowerCase(Locale.ROOT);
         }
+        // PlayerMedia.image_url may be the server's internal generated proxy URL.
+        // Ignore its origin entirely; extract only an exact canonical opaque path.
+        try{
+            String path=new java.net.URI(item.optString("image_url","")).getRawPath();
+            if(path!=null&&path.matches("/imageproxy/[a-fA-F0-9]{64}/?"))return path.substring(12,76).toLowerCase(Locale.ROOT);
+        }catch(Exception ignored){}
         return "";
     }
-    private void loadMusicArt(JSONObject item,ImageView image){
+    private void loadMusicArt(JSONObject item,ImageView image,int size){
         MusicApi api=musicApi;String proxy=artworkProxy(item);
         if(api==null||proxy.isEmpty())return;
-        final String key=api.origin+"/"+proxy;
-        if(key.equals(maArtKey)){
-            if(maArtBitmap!=null){image.setImageBitmap(maArtBitmap);image.setVisibility(View.VISIBLE);}return;
-        }
-        if(key.equals(maArtPending))return;
-        maArtPending=key;
-        reads.execute(()->{
-            android.graphics.Bitmap bitmap=null;
-            javax.net.ssl.HttpsURLConnection request=null;
-            try {
-                request=(javax.net.ssl.HttpsURLConnection)new java.net.URL(api.origin+"/imageproxy/"+proxy+"?size=192").openConnection();
-                request.setConnectTimeout(4000);request.setReadTimeout(4500);request.setInstanceFollowRedirects(false);request.setUseCaches(false);
-                if(request.getResponseCode()==200){
+        final String key=api.origin+"/"+proxy+"/"+size;
+        android.graphics.Bitmap cached=maArtCache.get(key);
+        if(cached!=null){image.setImageBitmap(cached);image.setVisibility(View.VISIBLE);return;}
+        Long failed=maArtFailed.get(key);if(failed!=null&&android.os.SystemClock.elapsedRealtime()-failed<60000)return;
+        ArrayList<java.lang.ref.WeakReference<ImageView>> pending=maArtPending.get(key);
+        if(pending!=null){if(pending.size()<8)pending.add(new java.lang.ref.WeakReference<>(image));return;}
+        if(maArtPending.size()>=28)return;
+        final ArrayList<java.lang.ref.WeakReference<ImageView>> targets=new ArrayList<>();
+        targets.add(new java.lang.ref.WeakReference<>(image));maArtPending.put(key,targets);
+        artWorker.execute(()->{
+            android.graphics.Bitmap bitmap=null;javax.net.ssl.HttpsURLConnection request=null;
+            try{
+                request=(javax.net.ssl.HttpsURLConnection)new java.net.URL(api.origin+"/imageproxy/"+proxy+"?size="+size).openConnection();
+                request.setConnectTimeout(4000);request.setReadTimeout(4500);request.setInstanceFollowRedirects(false);
+                if(request.getResponseCode()==200&&request.getContentLengthLong()<=1000000){
                     byte[] data;try(java.io.InputStream in=request.getInputStream()){data=HomeApi.readBounded(in,1000000);}
                     android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
                     android.graphics.BitmapFactory.decodeByteArray(data,0,data.length,bounds);
@@ -1186,9 +1239,11 @@ public final class MainActivity extends Activity {
             }catch(Exception ignored){}finally{if(request!=null)request.disconnect();}
             final android.graphics.Bitmap rendered=bitmap;
             handler.post(()->{
-                if(!maArtPending.equals(key)||api!=musicApi||isDestroyed())return;
-                maArtPending="";maArtKey=key;maArtBitmap=rendered;
-                if(rendered!=null){image.setImageBitmap(rendered);image.setVisibility(View.VISIBLE);if(showMusic)render(true);}
+                if(api!=musicApi||isDestroyed()||maArtPending.get(key)!=targets)return;
+                maArtPending.remove(key);
+                if(rendered==null){maArtFailed.put(key,android.os.SystemClock.elapsedRealtime());while(maArtFailed.size()>64)maArtFailed.remove(maArtFailed.keySet().iterator().next());return;}
+                maArtCache.put(key,rendered);while(maArtCache.size()>32)maArtCache.remove(maArtCache.keySet().iterator().next());
+                for(java.lang.ref.WeakReference<ImageView> ref:targets){ImageView target=ref.get();if(target!=null){target.setImageBitmap(rendered);target.setVisibility(View.VISIBLE);}}
             });
         });
     }
@@ -1208,7 +1263,7 @@ public final class MainActivity extends Activity {
         LinearLayout cap=horizontal();TextView now=musicCaps("NOW PLAYING");cap.addView(now,new LinearLayout.LayoutParams(0,-2,1));
         Button output=musicPill(p==null?"Choose player":(maPlayer.equals(localDeviceId)?"This Device":label(p.optString("name","Player"),24))+"  ▾",false,()->chooseMusicPlayer());
         output.setContentDescription("Choose playback player");cap.addView(output,new LinearLayout.LayoutParams(-2,-2));append(deck,cap,0);
-        if(localDevice!=null)append(deck,word(localDeviceStatus,12,muted,false),4);
+        if(localDevice!=null||!localDeviceStatus.equals("This Device disabled"))append(deck,word(localDeviceStatus,12,muted,false),4);
         JSONObject current=maActiveQueue==null?null:maActiveQueue.optJSONObject("current_item");
         JSONObject media=current==null?(p==null?null:p.optJSONObject("current_media")):current.optJSONObject("media_item");
         if(media==null)media=current;
@@ -1230,7 +1285,10 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams artSize=new LinearLayout.LayoutParams(size,size);artSize.gravity=Gravity.CENTER_HORIZONTAL;artSize.bottomMargin=dp(16);
             identity.addView(artFrame,artSize);
         }else identity.addView(artFrame,new LinearLayout.LayoutParams(dp(76),dp(76)));
-        loadMusicArt(media,artView);
+        JSONObject artMedia=media;
+        if(artworkProxy(artMedia).isEmpty()&&current!=null&&!artworkProxy(current).isEmpty())artMedia=current;
+        if(artworkProxy(artMedia).isEmpty()&&p!=null)artMedia=p.optJSONObject("current_media");
+        loadMusicArt(artMedia,artView,maBigNowPlaying?512:256);
         LinearLayout details=vertical();details.setPadding(dp(13),0,0,0);
         append(details,word(track,19,text,true),0);
         if(!artist.isEmpty())append(details,word(artist,13,muted,false),4);
@@ -1239,6 +1297,9 @@ public final class MainActivity extends Activity {
         if(maBigNowPlaying){details.setPadding(0,0,0,0);identity.addView(details,new LinearLayout.LayoutParams(-1,-2));}
         else identity.addView(details,new LinearLayout.LayoutParams(0,-2,1));
         append(deck,identity,8);
+        Button lyrics=musicPill("Lyrics",false,()->showMusicLyrics());
+        lyrics.setEnabled(currentLyricsTrack()!=null&&musicApi!=null);
+        append(deck,lyrics,6);
         if(p!=null){
             LinearLayout transport=horizontal();String[] captions={"⏮","▶ / Ⅱ","⏭","■"};
             String[] actions={"previous","play_pause","next","stop"};String[] descriptions={"Previous track","Play or pause","Next track","Stop playback"};
@@ -1292,6 +1353,67 @@ public final class MainActivity extends Activity {
         }
         return deck;
     }
+    private JSONObject currentLyricsTrack(){
+        JSONObject queue=maActiveQueue;
+        if(queue==null||!queue.optBoolean("active",false))return null;
+        JSONObject current=queue.optJSONObject("current_item"),track=current==null?null:current.optJSONObject("media_item");
+        if(track==null||!"track".equals(track.optString("media_type"))||track.optString("item_id","").isEmpty()||track.optString("provider","").isEmpty())return null;
+        return track;
+    }
+    private static String boundedLyrics(Object obj){
+        if(!(obj instanceof String))return "";
+        String value=(String)obj;
+        if(value.length()>64000)value=value.substring(0,64000);
+        return value.replaceAll("[\\p{Cc}&&[^\\n\\r\\t]]","").trim();
+    }
+    private static String lyricDisplay(String plain,String timed){
+        if(timed.isEmpty())return plain;
+        StringBuilder output=new StringBuilder();
+        java.util.regex.Pattern stamp=java.util.regex.Pattern.compile("^\\[(\\d{1,3}:\\d{2})(?:[.:]\\d{1,3})?\\]\\s*(.*)$");
+        for(String line:timed.split("\\r?\\n",1200)){
+            java.util.regex.Matcher match=stamp.matcher(line);
+            if(match.matches()&&!match.group(2).isEmpty()){
+                output.append(match.group(1)).append("   ").append(match.group(2)).append('\n');
+                if(output.length()>64000)break;
+            }
+        }
+        return output.length()>0?output.toString().trim():plain;
+    }
+    private void showMusicLyrics(){
+        MusicApi api=musicApi;JSONObject track=currentLyricsTrack();
+        if(api==null||track==null)return;
+        JSONObject metadata=track.optJSONObject("metadata");
+        String plain=boundedLyrics(metadata==null?null:metadata.opt("lyrics")),timed=boundedLyrics(metadata==null?null:metadata.opt("lrc_lyrics"));
+        String title=label(track.optString("name","Current track"),90);
+        LinearLayout panel=vertical();panel.setPadding(dp(20),dp(6),dp(20),dp(10));
+        TextView detail=word("Lyrics for selected track",12,muted,true);append(panel,detail,0);
+        TextView content=word("Loading lyrics from Music Assistant…",16,text,false);content.setTextIsSelectable(true);content.setLineSpacing(dp(5),1.06f);append(panel,content,8);
+        ScrollView body=new ScrollView(this);body.addView(panel);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Lyrics • "+title).setView(body).setPositiveButton("Close",null).create();
+        dialog.show();
+        java.util.function.BiConsumer<String,String> display=(p,t)->{
+            String value=lyricDisplay(p,t);
+            detail.setText(t.isEmpty()?"Lyrics":"Lyrics • timestamps if provided");
+            content.setText(value.isEmpty()?"No lyrics are available for this track from Music Assistant.":value);
+        };
+        if(!plain.isEmpty()||!timed.isEmpty()){display.accept(plain,timed);return;}
+        if(track.toString().length()>128000){content.setText("Lyrics unavailable for this track.");return;}
+        // Read only; use MA's own provider selection, never a lyrics site or URL.
+        reads.execute(()->{
+            String p="",t="";boolean failed=false;
+            try(MusicApi.Session connection=api.open()){
+                Object value=connection.call("metadata/get_track_lyrics",maArgs("track",track));
+                if(value instanceof JSONArray){p=boundedLyrics(((JSONArray)value).opt(0));t=boundedLyrics(((JSONArray)value).opt(1));}
+                else failed=true;
+            }catch(Exception ex){failed=true;}
+            final String lyric=p,lrc=t;final boolean error=failed;
+            handler.post(()->{
+                if(isDestroyed()||!dialog.isShowing()||api!=musicApi)return;
+                if(error)content.setText("Lyrics are unavailable right now. Music Assistant could not return them.");
+                else display.accept(lyric,lrc);
+            });
+        });
+    }
     private LinearLayout musicQueueSettings(){
         LinearLayout card=surface();append(card,musicCaps("PLAYBACK OPTIONS"),0);
         JSONObject queue=maActiveQueue, player=maPlayers.get(maPlayer);
@@ -1334,14 +1456,19 @@ public final class MainActivity extends Activity {
         if(items.length()==0) {
             append(list,word(maBusy?"Loading music…":queue?"No tracks in this queue.":"No items on this page.",14,muted,false),2);
         }
-        for(int i=0;i<Math.min(items.length(),maSearching&&!queue?48:MA_PAGE);i++){
+        for(int i=0;i<Math.min(items.length(),maSearching&&!queue?72:MA_PAGE);i++){
             JSONObject row=items.optJSONObject(i);if(row==null)continue;
             JSONObject item=queue?row.optJSONObject("media_item"):row;if(item==null)item=row;
             final JSONObject selected=item;
             String title=label(item.optString("name",item.optString("title","Unknown")),86);
             LinearLayout entry=horizontal();entry.setMinimumHeight(dp(62));
             TextView marker=word(queue?String.format(Locale.ROOT,"%02d",i+1):"♫",17,accent,true);marker.setGravity(Gravity.CENTER);
-            marker.setBackground(box(field,9,0));entry.addView(marker,new LinearLayout.LayoutParams(dp(42),dp(42)));
+            marker.setBackground(box(field,9,0));FrameLayout thumbFrame=new FrameLayout(this);
+            thumbFrame.addView(marker,new FrameLayout.LayoutParams(-1,-1));
+            ImageView thumb=new ImageView(this);thumb.setVisibility(View.GONE);thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackground(box(field,9,0));thumb.setClipToOutline(true);thumb.setContentDescription("Album artwork");
+            thumbFrame.addView(thumb,new FrameLayout.LayoutParams(-1,-1));entry.addView(thumbFrame,new LinearLayout.LayoutParams(dp(42),dp(42)));
+            if(i<24)loadMusicArt(artworkProxy(item).isEmpty()?row:item,thumb,160);
             LinearLayout copy=vertical();copy.setPadding(dp(10),0,dp(5),0);append(copy,word(title,15,text,true),0);
             String artist=musicArtist(item);if(!artist.isEmpty())append(copy,word(artist,12,muted,false),3);
             entry.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
@@ -1356,10 +1483,12 @@ public final class MainActivity extends Activity {
                     entry.addView(open,new LinearLayout.LayoutParams(dp(64),dp(48)));
                 }
                 JSONObject p=maPlayers.get(maPlayer);
+                if(!"genre".equals(item.optString("media_type"))){
                 Button choose=musicPill("⋮",false,()->offerMusic(selected,title));
                 choose.setContentDescription("Play or queue "+title);
                 choose.setEnabled(p!=null&&p.optBoolean("available",false)&&validMediaUri(item.optString("uri")));
                 entry.addView(choose,new LinearLayout.LayoutParams(dp(48),dp(48)));
+                }
             }
             if(i>0){View separator=new View(this);separator.setBackgroundColor(border);list.addView(separator,new LinearLayout.LayoutParams(-1,dp(1)));}
             append(list,entry,0);
@@ -1390,7 +1519,7 @@ public final class MainActivity extends Activity {
             .setSingleChoiceItems(captions,keys.indexOf(maPlayer),(d,n)->{
                 maPlayer=keys.get(n);requirePlayerChoice=false;maActiveQueue=null;maQueue=new JSONArray();d.dismiss();changeMusicView();
             }).setNegativeButton("Cancel",null)
-            .setNeutralButton(LocalDevice.supported()?(localDevice==null?"Enable This Device":"Disable This Device"):"Local playback info",(d,n)->{
+            .setNeutralButton(LocalDevice.supported()?(localDevice==null?"Enable Your Device for Playback":"Disable Your Device Playback"):"Local playback info",(d,n)->{
                 if(LocalDevice.supported())toggleLocalDevice();else new AlertDialog.Builder(this).setTitle("This Device").setMessage("Build HAQt with the optional Sendspin SDK to enable real phone playback. This lightweight build controls remote players only.").setPositiveButton("OK",null).show();
             }).show();
     }
@@ -1431,11 +1560,11 @@ public final class MainActivity extends Activity {
                     if(showMusic)changeMusicView();
                 }));
             render(true);
-        } catch(Exception e){disableLocalDevice();localDeviceStatus="This Device could not start";render(true);}
+        } catch(Exception | LinkageError e){disableLocalDevice();localDeviceStatus=LocalDeviceDiagnostics.failure("startup",e);render(true);}
     }
     private void disableLocalDevice() {
         LocalDevice old=localDevice;localDevice=null;String previous=localDeviceId;localDeviceId="";localDeviceGeneration++;
-        if(old!=null){old.close();maGeneration++;maBusy=false;}localDeviceStatus="This Device disabled";
+        if(old!=null){try{old.close();}catch(Exception | LinkageError e){LocalDeviceDiagnostics.failure("cleanup",e);}maGeneration++;maBusy=false;}localDeviceStatus="This Device disabled";
         if(!previous.isEmpty()){maPlayers.remove(previous);if(previous.equals(maPlayer)){requirePlayerChoice=true;maPlayer="";maActiveQueue=null;maQueue=new JSONArray();}}
     }
     private void connectMusic() {
@@ -1468,7 +1597,7 @@ public final class MainActivity extends Activity {
                     if(isDestroyed())return;
                     if(finding!=null){if(d.isShowing()){hint.setText(finding);save.setEnabled(true);}return;}
                     disableLocalDevice();musicApi=next;maPlayers.clear();maPlayer="";maQueue=new JSONArray();maLibrary=new JSONArray();maActiveQueue=null;
-                    maHistory.clear();maSearching=false;maBigNowPlaying=false;maCollection=null;maArtKey="";maArtPending="";maArtBitmap=null;maStatus="Music Assistant connected";token.setText("");d.dismiss();changeMusicView();
+                    maHistory.clear();maSearching=false;maBigNowPlaying=false;maCollection=null;clearMusicArt();maStatus="Music Assistant connected";token.setText("");d.dismiss();changeMusicView();
                 });
             });
         });
@@ -1478,7 +1607,7 @@ public final class MainActivity extends Activity {
             .setMessage("This only removes the saved connection from this phone. Revoke the token in Music Assistant if you want to disable it.")
             .setNegativeButton("Cancel",null).setPositiveButton("Forget",(d,n)->{
                 disableLocalDevice();musicStore.forget();musicApi=null;maPlayers.clear();maPlayer="";maLibrary=new JSONArray();maQueue=new JSONArray();maActiveQueue=null;
-                maHistory.clear();maSearching=false;maBigNowPlaying=false;maCollection=null;maArtKey="";maArtPending="";maArtBitmap=null;maStatus="Music Assistant isn’t connected";changeMusicView();
+                maHistory.clear();maSearching=false;maBigNowPlaying=false;maCollection=null;clearMusicArt();maStatus="Music Assistant isn’t connected";changeMusicView();
             }).show();
     }
     private static final class MaResult {
@@ -1488,7 +1617,7 @@ public final class MainActivity extends Activity {
     private void refreshMusic(boolean force) {
         MusicApi api=musicApi;
         if(api==null||!showMusic||maBusy)return;
-        final int generation=maGeneration;final String kind=maType,filter=maFilter,oldPlayer=maPlayer,localId=localDeviceId;final String sourceName=maSearchSource;final boolean searching=maSearching;final JSONObject collection=maCollection;
+        final int generation=maGeneration;final String kind=maType,filter=maFilter,oldPlayer=maPlayer,localId=localDeviceId;final String sourceName=maSearchSource, searchType=maSearchType;final boolean searching=maSearching;final JSONObject collection=maCollection;
         final boolean queuePage=maQueueOpen, loadLibrary=force||maLibrary.length()==0,selectRequired=requirePlayerChoice;final int offset=maOffset;
         maBusy=true;
         if(force){maStatus="Loading Music Assistant…";render(true);}
@@ -1529,13 +1658,14 @@ public final class MainActivity extends Activity {
                         if(!filter.isEmpty()&&!filter.contains("://")){
                             JSONArray providers="library".equals(sourceName)?new JSONArray().put("library"):
                                 "spotify".equals(sourceName)?new JSONArray().put("spotify"):new JSONArray().put("library").put("spotify");
-                            JSONArray types=new JSONArray().put("track").put("album").put("artist").put("playlist");
-                            Object value=connection.call("music/search",new JSONObject().put("search_query",filter).put("media_types",types).put("limit",12).put("providers",providers));
+                            JSONArray types=musicSearchTypes(searchType,sourceName);
+                            int limit="all".equals(searchType)?12:24;
+                            Object value=connection.call("music/search",new JSONObject().put("search_query",filter).put("media_types",types).put("limit",limit).put("providers",providers));
                             if(value instanceof JSONObject){
                                 JSONObject groups=(JSONObject)value;
-                                for(String group:new String[]{"tracks","albums","artists","playlists"}){
-                                    JSONArray found=groups.optJSONArray(group);
-                                    if(found!=null)for(int i=0;i<Math.min(12,found.length());i++)if(found.optJSONObject(i)!=null)result.rows.put(found.optJSONObject(i));
+                                for(int category=0;category<types.length();category++){
+                                    JSONArray found=groups.optJSONArray(searchResultGroup(types.optString(category)));
+                                    if(found!=null)for(int i=0;i<Math.min(limit,found.length());i++)if(found.optJSONObject(i)!=null)result.rows.put(found.optJSONObject(i));
                                 }
                             }
                         }
@@ -1544,7 +1674,7 @@ public final class MainActivity extends Activity {
                         if(!filter.isEmpty())args.put("search",filter);
                         String command="music/"+kind+"/library_items";
                         if(collection!=null&&collectionCommand(collection)!=null){
-                            command=collectionCommand(collection);args.put("item_id",collection.optString("item_id"));args.put("provider_instance_id_or_domain",collection.optString("provider"));
+                            command=collectionCommand(collection);args.put("item_id",collection.optString("item_id"));if(!"music/genres/tracks".equals(command))args.put("provider_instance_id_or_domain",collection.optString("provider"));
                         }
                         Object lib=connection.call(command,args);
                         if(lib instanceof JSONArray)result.rows=(JSONArray)lib;

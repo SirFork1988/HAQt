@@ -1,5 +1,9 @@
 # HAQt
 
+<img src="android-runtime/app/src/main/res/drawable-nodpi/haqt_icon.png" alt="HAQt project logo" width="144" height="144">
+
+See [CHANGELOG.md](CHANGELOG.md) for versioned changes and known limitations.
+
 **Your dashboards. Your devices. A lightweight native client.**
 
 HAQt is an unofficial, native Qt Widgets desktop client for Home Assistant,
@@ -460,7 +464,7 @@ The same imported palette and geometry apply across Home Assistant and the optio
 
 For advanced installations with custom light ownership/rotation, an **explicitly reviewed** local script adapter can be supplied to the Android export. It is never inferred from untrusted dashboard source. See the Android builder documentation for its narrow typed contract. The APK must be rebuilt with the same package ID and signing key to update an installed personal build without losing its saved connection.
 
-The Android music station has a dedicated large Now Playing view, album artwork from the connected server's bounded same-origin image proxy, selected-player picker, transport, seek, volume, mute, queue shuffle, repeat, crossfade and autoplay where supported. Browse library categories or search the library, Spotify, or both; opening collections retains the previous search results and Back restores the previous level. Playback actions only occur on explicit user input. The standard Java build controls remote MA players. The optional Gradle build compiles the official pinned Sendspin SDK for real **This Device** playback, with encrypted pairing and exact registered-player identity. It is opt-in and foreground-only in this alpha; actual phone playback and background audio are not yet verified.
+The Android music station has a dedicated large Now Playing view, album artwork from the connected server's bounded same-origin image proxy, selected-player picker, transport, seek, volume, mute, queue shuffle, repeat, crossfade and autoplay where supported. Browse library categories or search the library, Spotify, or both, with result-type filters for artists, albums, tracks, playlists, genres and radio stations; genre and station searches are library-only when the Spotify provider does not support those result types. Opening collections and mapped genre tracks retains the previous search results and Back restores the previous level. Playback actions only occur on explicit user input. The standard Java build controls remote MA players. The optional Gradle build compiles the official pinned Sendspin SDK for real **This Device** playback, with encrypted pairing and exact registered-player identity. It is opt-in and foreground-only in this alpha; actual phone playback and background audio are not yet verified. The v4 build includes the Android coroutine dispatcher and reports privacy-safe startup failures. Both desktop and Android show bounded same-origin cover art for Now Playing and library/queue items; clicking Lyrics displays the current track’s server-provided lyrics when available.
 
 The reviewed room-wide adapter optionally exposes Set Static Color with the same wheel, white temperature and brightness, All On/Off, and Switch to Regular Mode. In ordinary installations no script or room controller is guessed from the dashboard.
 

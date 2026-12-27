@@ -143,18 +143,51 @@ def item_artist(item):
     v=item.get("artists")
     if isinstance(v,list): return ", ".join(str(a.get("name","")) for a in v if isinstance(a,dict))
     return str(item.get("artist") or item.get("owner") or "")
-def image_proxy(item,server=None):
-    # Only same-origin imageproxy, no direct third-party resource or audio fetch.
-    if not isinstance(item,dict) or not server: return None
+def image_proxy(item,server=None,size=256):
+    # Only MA-issued opaque IDs; never load arbitrary artwork origins or paths.
+    if not isinstance(item,dict) or size not in (80,160,256,512,1024):return None
+    if not server:return None
     imgs=[]
-    if isinstance(item.get("image"),dict): imgs.append(item["image"])
+    if isinstance(item.get("image"),dict):imgs.append(item["image"])
     meta=item.get("metadata")
-    if isinstance(meta,dict): imgs.extend(x for x in (meta.get("images") or []) if isinstance(x,dict))
-    for im in imgs:
-        key=im.get("proxy_id")
-        if isinstance(key,str) and len(key)==64 and all(c in "0123456789abcdef" for c in key.lower()):
-            return normalize_server(server)+"/imageproxy/"+key+"?size=192"
-    return None
+    if isinstance(meta,dict) and isinstance(meta.get("images"),list):imgs.extend(x for x in meta["images"][:12] if isinstance(x,dict))
+    def valid(key):return isinstance(key,str) and len(key)==64 and all(c in "0123456789abcdef" for c in key.lower())
+    key=next((im["proxy_id"] for im in imgs if valid(im.get("proxy_id"))),None)
+    if not key:
+        # PlayerMedia.image_url is generated from the server's own imageproxy;
+        # discard its origin and use only the canonical opaque path.
+        try:
+            from urllib.parse import urlsplit
+            path=urlsplit(item.get("image_url") or "").path.rstrip("/")
+            prefix="/imageproxy/"
+            if path.startswith(prefix) and valid(path[len(prefix):]):key=path[len(prefix):]
+        except (ValueError,TypeError):pass
+    return normalize_server(server)+"/imageproxy/"+key.lower()+"?size="+str(size) if key else None
+def lyrics_track(queue):
+    """Only the selected active playback queue has a full MA Track to request."""
+    if not isinstance(queue,dict) or not queue.get("active"):return None
+    current=queue.get("current_item")
+    track=current.get("media_item") if isinstance(current,dict) else None
+    if not isinstance(track,dict) or track.get("media_type")!="track" or not track.get("item_id") or not track.get("provider"):return None
+    return track
+
+def lyrics_display(track,result=None):
+    """Render bounded plain text/timestamped LRC; never interpret HTML."""
+    import re
+    def cleaned(value):
+        return "".join(c for c in value[:64000] if c in "\n\r\t" or ord(c)>=32 and ord(c)!=127).strip() if isinstance(value,str) else ""
+    if isinstance(result,(tuple,list)) and len(result)>=2:
+        plain,timed=map(cleaned,result[:2])
+    else:
+        metadata=track.get("metadata") if isinstance(track,dict) else None
+        metadata=metadata if isinstance(metadata,dict) else {}
+        plain,timed=cleaned(metadata.get("lyrics")),cleaned(metadata.get("lrc_lyrics"))
+    lines=[]
+    for line in timed.splitlines()[:1200]:
+        m=re.fullmatch(r"\[(\d{1,3}:\d{2})(?:[.:]\d{1,3})?\]\s*(.*)",line)
+        if m and m[2]:lines.append(m[1]+"   "+m[2])
+    if lines:return ("Lyrics • timestamps","\n".join(lines)[:64000])
+    return ("Lyrics",plain)
 class Api(QObject):
     status=Signal(str)
     ready=Signal(dict)

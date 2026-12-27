@@ -1,6 +1,8 @@
 package org.haqt.android
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -19,9 +21,12 @@ import io.music_assistant.sendspin.api.LocalPlayerConfig
 import io.music_assistant.sendspin.api.PlayerEvent
 import io.music_assistant.sendspin.api.PlayerState
 import io.music_assistant.sendspin.api.SendspinDeps
+import io.music_assistant.sendspin.api.SendspinPlayer as SdkPlayer
 import io.music_assistant.sendspin.api.SendspinKeyStore
 import io.music_assistant.sendspin.api.WireVersion
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.EmptyCoroutineContext
 import java.security.KeyStore
 import java.security.MessageDigest
 import javax.crypto.Cipher
@@ -44,84 +49,123 @@ class LocalDeviceBridge(
     private val listener: LocalDevice.Listener,
 ) : LocalDevice {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val closed = AtomicBoolean(false)
+    private val reported = AtomicBoolean(false)
     private val config = MutableStateFlow<LocalPlayerConfig?>(null)
-    private val sinkDispatcher = sendspinAudioDispatcher()
-    private val client = HttpClient(OkHttp) {
-        followRedirects = false // never forward a proxy token to a different origin
-    }
-    private val endpoint = URI(origin).also {
-        require(it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null && (it.path.isEmpty() || it.path == "/"))
-    }
-    private val player = SendspinPlayer(
-        config,
-        SendspinDeps(
-            sink = AudioTrackSink(appContext, ElapsedRealtimeClock),
-            decoders = AndroidDecoderFactory(),
-            keyStore = EncryptedIdentityStore(appContext, origin),
-            httpClient = client,
-            online = connectivityOnline(appContext, scope),
-            approvePairing = { proof -> withContext(Dispatchers.IO) { pairer.approve(proof) } },
-            audioDispatcher = sinkDispatcher,
-            deviceInfo = DeviceInfo(productName = "HAQt This Device", manufacturer = "HAQt", softwareVersion = "1.0-prototype"),
-            clock = ElapsedRealtimeClock,
-        ),
-        scope,
-    )
-    private var closed = false
+    private var scope: CoroutineScope? = null
+    private var sinkDispatcher: ExecutorCoroutineDispatcher? = null
+    private var client: HttpClient? = null
+    private var player: SdkPlayer? = null
     private var lastId: String? = null
     private var lastStatus: String? = null
 
+    private fun status(value: String, id: String?) {
+        if (closed.get()) return
+        try { listener.onStatus(value,id) }
+        catch (e: Exception) { LocalDeviceDiagnostics.failure("ui-callback",e) }
+        catch (e: LinkageError) { LocalDeviceDiagnostics.failure("ui-callback",e) }
+    }
+    private fun failed(stage: String, error: Throwable) {
+        if (error is CancellationException || closed.get() || !reported.compareAndSet(false,true)) return
+        // No raw exception messages or stacktrace can expose proxy auth, origin or user data.
+        val report = LocalDeviceDiagnostics.failure(stage,error)
+        close()
+        mainHandler.post {
+            try { listener.onStatus(report,null) }
+            catch (e: Exception) { LocalDeviceDiagnostics.failure("ui-callback",e) }
+            catch (e: LinkageError) { LocalDeviceDiagnostics.failure("ui-callback",e) }
+        }
+    }
+
     init {
-        scope.launch {
-            player.state.collect { state ->
-                if (closed) return@collect
-                val id = (state as? PlayerState.Connected)?.playerId?.takeIf { it.isNotBlank() && it.length <= 180 }
-                val status = when (state) {
-                    is PlayerState.Connected -> if (id != null) "This Device connected" else "Waiting for player identity"
-                    is PlayerState.Connecting -> "Connecting This Device"
-                    is PlayerState.Reconnecting -> "Reconnecting This Device"
-                    is PlayerState.Failed -> "This Device failed: " + state.cause.name
-                    PlayerState.Disabled -> "This Device disabled"
-                }
-                if (lastStatus != status || lastId != id) {
-                    lastStatus = status
-                    lastId = id
-                    listener.onStatus(status, id)
+        try {
+            val endpoint = URI(origin).also {
+                require(it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null && (it.path.isEmpty() || it.path == "/"))
+            }
+            // Probe before allocating resources: kotlinx-coroutines-android supplies this dispatcher.
+            // A missing provider now fails synchronously as a redacted startup diagnostic.
+            val main = Dispatchers.Main.immediate
+            main.isDispatchNeeded(EmptyCoroutineContext)
+            val guard = CoroutineExceptionHandler { _, error -> failed("sdk-async",error) }
+            val localScope = CoroutineScope(SupervisorJob() + main + guard).also { scope = it }
+            val audio = sendspinAudioDispatcher().also { sinkDispatcher = it }
+            val http = HttpClient(OkHttp) { followRedirects = false }.also { client = it }
+            val sdk = SendspinPlayer(
+                config,
+                SendspinDeps(
+                    sink = AudioTrackSink(appContext, ElapsedRealtimeClock),
+                    decoders = AndroidDecoderFactory(),
+                    keyStore = EncryptedIdentityStore(appContext, origin),
+                    httpClient = http,
+                    online = connectivityOnline(appContext, localScope),
+                    approvePairing = { proof -> withContext(Dispatchers.IO) { pairer.approve(proof) } },
+                    audioDispatcher = audio,
+                    deviceInfo = DeviceInfo(productName = "HAQt This Device", manufacturer = "HAQt", softwareVersion = "1.0-prototype"),
+                    clock = ElapsedRealtimeClock,
+                ),
+                localScope,
+            ).also { player = it }
+            localScope.launch {
+                sdk.state.collect { state ->
+                    if (closed.get()) return@collect
+                    val id = (state as? PlayerState.Connected)?.playerId?.takeIf { it.isNotBlank() && it.length <= 180 }
+                    val message = when (state) {
+                        is PlayerState.Connected -> if (id != null) "This Device connected" else "Waiting for player identity"
+                        is PlayerState.Connecting -> "Connecting This Device"
+                        is PlayerState.Reconnecting -> "Reconnecting This Device"
+                        is PlayerState.Failed -> "This Device failed: " + state.cause.name
+                        PlayerState.Disabled -> "This Device disabled"
+                    }
+                    if (lastStatus != message || lastId != id) {
+                        lastStatus = message
+                        lastId = id
+                        status(message, id)
+                    }
                 }
             }
-        }
-        scope.launch {
-            player.events.collect { event ->
-                if (!closed && event == PlayerEvent.ServerRefreshNeeded) {
-                    // A fresh SDK state/player list is needed after server remapping.
-                    listener.onStatus("Refreshing This Device registration", lastId)
+            localScope.launch {
+                sdk.events.collect { event ->
+                    if (!closed.get() && event == PlayerEvent.ServerRefreshNeeded) {
+                        status("Refreshing This Device registration", lastId)
+                    }
                 }
             }
+            config.value = LocalPlayerConfig(
+                endpoint = Endpoint.WebSocket("wss://" + endpoint.rawAuthority + "/sendspin", WireVersion.SPEC_1_0, token),
+                deviceName = "HAQt This Device",
+                codecPreference = listOf(AudioCodec.OPUS, AudioCodec.FLAC),
+                bufferSeconds = 5,
+                userDelayMs = 0,
+            )
+        } catch (error: Throwable) {
+            close()
+            // Java reflection catches this as InvocationTargetException. Preserve the type only.
+            throw error
         }
-        config.value = LocalPlayerConfig(
-            endpoint = Endpoint.WebSocket("wss://" + endpoint.rawAuthority + "/sendspin", WireVersion.SPEC_1_0, token),
-            deviceName = "HAQt This Device",
-            codecPreference = listOf(AudioCodec.OPUS, AudioCodec.FLAC),
-            bufferSeconds = 5,
-            userDelayMs = 0,
-        )
     }
 
     override fun close() {
-        if (closed) return
-        closed = true
-        config.value = null
-        player.hold(true)
-        // Let the SDK cancel/drain its own jobs before closing the dedicated audio dispatcher.
-        val job = scope.coroutineContext[Job]
-        scope.cancel()
-        CoroutineScope(Dispatchers.IO).launch {
-            job?.join()
-            client.close()
-            sinkDispatcher.close()
+        if (!closed.compareAndSet(false,true)) return
+        val localScope = scope
+        val http = client
+        val audio = sinkDispatcher
+        try { config.value = null } catch (e: Exception) { LocalDeviceDiagnostics.failure("cleanup-config",e) }
+        try { player?.hold(true) } catch (e: Throwable) { LocalDeviceDiagnostics.failure("cleanup-hold",e) }
+        try { localScope?.cancel() } catch (e: Throwable) { LocalDeviceDiagnostics.failure("cleanup-scope",e) }
+        // Do not delay UI teardown. The isolated cleanup scope itself never sends a command.
+        CoroutineScope(Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+            LocalDeviceDiagnostics.failure("cleanup-async",error)
+        }).launch {
+            try { localScope?.coroutineContext?.get(Job)?.join() }
+            finally {
+                try { http?.close() } catch (e: Throwable) { LocalDeviceDiagnostics.failure("cleanup-http",e) }
+                try { audio?.close() } catch (e: Throwable) { LocalDeviceDiagnostics.failure("cleanup-audio",e) }
+            }
         }
+        scope = null; client = null; sinkDispatcher = null; player = null
     }
+
 }
 
 /** Identity/trust secrets encrypted with a non-exportable Android Keystore AES key.

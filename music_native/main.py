@@ -2,12 +2,13 @@
 """Music Assistant desktop controls using Qt Widgets and the server's native API."""
 from __future__ import annotations
 import sys,time
-from PySide6.QtCore import Qt,QTimer,QAbstractTableModel,QModelIndex,QUrl,QItemSelectionModel,QRectF
-from PySide6.QtGui import QIcon,QDesktopServices,QPixmap,QFont,QColor,QPainter,QPen
+from collections import OrderedDict
+from PySide6.QtCore import Qt,QTimer,QAbstractTableModel,QModelIndex,QUrl,QItemSelectionModel,QRectF,QBuffer,QByteArray,QIODevice,QSize
+from PySide6.QtGui import QIcon,QDesktopServices,QPixmap,QFont,QColor,QPainter,QPen,QImageReader
 from PySide6.QtNetwork import QNetworkAccessManager,QNetworkRequest,QLocalServer,QLocalSocket
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButton,QLineEdit,QListWidget,QTableView,QHeaderView,
     QAbstractItemView,QHBoxLayout,QVBoxLayout,QGridLayout,QSplitter,QComboBox,QSlider,QDialog,QDialogButtonBox,QFormLayout,
-    QCheckBox,QMessageBox,QFrame,QTabWidget,QSizePolicy,QInputDialog,QListWidgetItem,QScrollArea,QBoxLayout,QStyledItemDelegate,QStyle,QScroller)
+    QCheckBox,QPlainTextEdit,QMessageBox,QFrame,QTabWidget,QSizePolicy,QInputDialog,QListWidgetItem,QScrollArea,QBoxLayout,QStyledItemDelegate,QStyle,QScroller)
 from .ma_api import *
 from haqt.theme import normalize_theme,stylesheet,from_palette
 STYLE=stylesheet(normalize_theme(),media=True)
@@ -29,7 +30,7 @@ def label(text="",name=None):
     return w
 class Rows(QAbstractTableModel):
     def __init__(self,kind="library",parent=None):
-        super().__init__(parent);self.rows=[];self.kind=kind
+        super().__init__(parent);self.rows=[];self.kind=kind;self.artwork=None
     def columnCount(self,parent=QModelIndex()):
         return 4 if self.kind=="library" else 3
     def rowCount(self,parent=QModelIndex()):
@@ -48,6 +49,8 @@ class Rows(QAbstractTableModel):
         else:
             t=x.get("media_type") or x.get("_type") or ""
             vals=[("♥  " if x.get("favorite") is True else "")+item_name(x),item_artist(x) or str(x.get("_subtitle") or x.get("provider") or ""),t.title(),time_fmt(x.get("duration"))]
+        if role==Qt.ItemDataRole.DecorationRole and index.column()==0 and self.artwork:
+            return self.artwork(x)
         if role==Qt.ItemDataRole.DisplayRole:return vals[index.column()]
         if role==Qt.ItemDataRole.ToolTipRole:return vals[index.column()]
         if role==Qt.ItemDataRole.ForegroundRole and x.get("_current"):return QColor("#ffbf81")
@@ -58,7 +61,7 @@ def table(model):
     w=QTableView();w.setModel(model);w.setAlternatingRowColors(True);w.setShowGrid(False);QScroller.grabGesture(w.viewport(),QScroller.ScrollerGestureType.TouchGesture)
     w.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows);w.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     w.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers);w.verticalHeader().hide()
-    w.verticalHeader().setDefaultSectionSize(38)
+    w.verticalHeader().setDefaultSectionSize(38);w.setIconSize(QSize(32,32))
     w.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     w.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
     for c in range(1,model.columnCount()):w.setColumnWidth(c,125 if c==1 else 77)
@@ -97,6 +100,7 @@ class Main(QMainWindow):
         self.queue_generation=0;self.queue_offset=0;self.queue_id="";self.loading_players=False
         self.login=None;self._image_url=None;self._image_reply=None
         self.net=QNetworkAccessManager(self)
+        self._art_cache=OrderedDict();self._art_pending={};self._art_failed=OrderedDict()
         self.build()
         self.api.ready.connect(self.on_ready);self.api.status.connect(self.status.setText)
         self.api.auth_needed.connect(self.show_login);self.api.event.connect(self.server_event)
@@ -129,7 +133,7 @@ class Main(QMainWindow):
         filterrow=QHBoxLayout();self.filterrow=filterrow;self.search=QLineEdit();self.search.setPlaceholderText("Filter this library…");filterrow.addWidget(self.search,1)
         self.category=QComboBox();self.category.addItems(LIBRARIES);self.category.setCurrentText("Tracks");self.category.hide();filterrow.addWidget(self.category)
         self.find=button("Search",self.search_now);filterrow.addWidget(self.find);lv.addLayout(filterrow)
-        self.library_model=Rows();self.library=table(self.library_model);lv.addWidget(self.library,1)
+        self.library_model=Rows();self.library_model.artwork=self.row_art;self.library=table(self.library_model);lv.addWidget(self.library,1)
         pages=QHBoxLayout();self.pagesrow=pages;self.prev_page=button("‹ Previous page",lambda:self.change_page(-1));pages.addWidget(self.prev_page)
         self.page_label=label("Page 1","meta");pages.addWidget(self.page_label,1,Qt.AlignmentFlag.AlignCenter)
         self.next_page=button("Next page ›",lambda:self.change_page(1));pages.addWidget(self.next_page);lv.addLayout(pages)
@@ -142,7 +146,7 @@ class Main(QMainWindow):
         right=QFrame();self.right=right;right.setObjectName("side");rv=QVBoxLayout(right);rv.setContentsMargins(10,10,10,10);rv.setSpacing(8)
         rv.addWidget(label("PLAYBACK QUEUE","caps"));self.queue_heading=label("Select a player","section");rv.addWidget(self.queue_heading)
         self.queue_status=label("Waiting for connection","meta");self.queue_status.setWordWrap(True);rv.addWidget(self.queue_status)
-        self.queue_model=Rows("queue");self.queue_table=table(self.queue_model);self.queue_table.setColumnWidth(1,100);self.queue_table.setColumnWidth(2,57);rv.addWidget(self.queue_table,1)
+        self.queue_model=Rows("queue");self.queue_model.artwork=self.row_art;self.queue_table=table(self.queue_model);self.queue_table.setColumnWidth(1,100);self.queue_table.setColumnWidth(2,57);rv.addWidget(self.queue_table,1)
         qr=QHBoxLayout();self.queue_prev=button("‹",lambda:self.change_queue_page(-1));qr.addWidget(self.queue_prev)
         self.queue_page_label=label("1","meta");qr.addWidget(self.queue_page_label,1,Qt.AlignmentFlag.AlignCenter)
         self.queue_next=button("›",lambda:self.change_queue_page(1));qr.addWidget(self.queue_next);rv.addLayout(qr)
@@ -159,7 +163,8 @@ class Main(QMainWindow):
         text=QVBoxLayout();self.track=label("Nothing playing","track");self.track.setWordWrap(True);self.artist=label("Select a player","meta");self.artist.setWordWrap(True);text.addWidget(self.track);text.addWidget(self.artist);row.addLayout(text,3)
         self.previous=button("⏮",lambda:self.control("previous"));self.pause=button("▶ Play",lambda:self.control("play_pause"),True);self.next=button("⏭",lambda:self.control("next"));self.stop=button("■",lambda:self.control("stop"))
         self.transportrow=QHBoxLayout();
-        for b in [self.previous,self.pause,self.next,self.stop]:self.transportrow.addWidget(b)
+        self.lyrics=button("Lyrics",self.show_lyrics);self.lyrics.setToolTip("Show lyrics for the current track")
+        for b in [self.previous,self.pause,self.next,self.stop,self.lyrics]:self.transportrow.addWidget(b)
         row.addLayout(self.transportrow)
         self.outputrow=QHBoxLayout();self.outputrow.addWidget(label("Player","caps"));self.player_combo=QComboBox();self.player_combo.setMinimumWidth(135);self.outputrow.addWidget(self.player_combo,2);row.addLayout(self.outputrow)
         bv.addLayout(row)
@@ -315,27 +320,91 @@ class Main(QMainWindow):
         self.repeat.setText("Repeat: "+str(q.get("repeat_mode") or "off").capitalize())
         self.crossfade.setChecked(bool(q.get("crossfade_enabled")));self.crossfade.setText("Smart Fade" if q.get("smart_fades_active") else "Fade")
         self.autoplay.setChecked(bool(q.get("autoplay_enabled")))
-        self.render_progress();self.render_dj();self.show_art(image_proxy(item if use_queue else current,getattr(self.api,"server",None)));self.refresh_enable()
+        self.render_progress();self.render_dj();self.show_art(self.art_url(item if use_queue else media,256) or self.art_url(current,256) or self.art_url(media,256));self.refresh_enable()
         # Repaint current queue affordance without dropping selection.
         idx=q.get("current_index");changed=False
         for j,x in enumerate(self.queue_model.rows):
             cur=idx==self.queue_offset+j
             if x.get("_current")!=cur:x["_current"]=cur;changed=True
         if changed and self.queue_model.rows:self.queue_model.dataChanged.emit(self.queue_model.index(0,0),self.queue_model.index(len(self.queue_model.rows)-1,2))
-    def show_art(self,url):
-        if url==self._image_url:return
-        self._image_url=url
-        if self._image_reply:self._image_reply.abort();self._image_reply=None
-        self.art.clear();self.art.setText("♪")
-        if not url:return
-        reply=self.net.get(QNetworkRequest(QUrl(url)));self._image_reply=reply
+    def art_url(self,item,size):
+        return image_proxy(item,getattr(self.api,"server",None),size)
+    def row_art(self,row):
+        url=self.art_url(row.get("media_item") or row,80) or self.art_url(row,80)
+        if not url:return None
+        cached=self._art_cache.get(url)
+        if cached is not None:
+            self._art_cache.move_to_end(url)
+            return QIcon(cached)
+        self.request_art(url)
+        return None
+    def _art_repaint(self):
+        for model in (self.library_model,self.queue_model):
+            if model.rowCount():model.dataChanged.emit(model.index(0,0),model.index(model.rowCount()-1,0),[Qt.ItemDataRole.DecorationRole])
+        pix=self._art_cache.get(self._image_url)
+        if pix is not None:self.art.setPixmap(pix.scaled(self.art.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+    def request_art(self,url):
+        if not url or url in self._art_pending:return
+        if time.monotonic()-self._art_failed.get(url,-1000)<60:return
+        if len(self._art_pending)>=6 and url!=self._image_url:return
+        req=QNetworkRequest(QUrl(url))
+        req.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
+        req.setTransferTimeout(5000)
+        reply=self.net.get(req);reply.setReadBufferSize(1000001);self._art_pending[url]=reply
+        buf=bytearray()
+        def read():
+            buf.extend(bytes(reply.readAll()))
+            if len(buf)>1000000:reply.abort()
         def finish():
-            if self._image_reply==reply:self._image_reply=None
-            if self._image_url==url and reply.error()==reply.NetworkError.NoError and reply.bytesAvailable()<1024*1024*4:
-                pix=QPixmap()
-                if pix.loadFromData(reply.readAll()): self.art.setPixmap(pix.scaled(54,54,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+            read()
+            self._art_pending.pop(url,None)
+            valid=reply.error()==reply.NetworkError.NoError and reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)==200 and 0<len(buf)<=1000000
+            pix=None
+            if valid:
+                data=QBuffer();data.setData(QByteArray(bytes(buf)));data.open(QIODevice.OpenModeFlag.ReadOnly)
+                reader=QImageReader(data);size=reader.size()
+                if size.isValid() and 0<size.width()<=512 and 0<size.height()<=512:
+                    image=reader.read()
+                    if not image.isNull():pix=QPixmap.fromImage(image)
+            if pix is not None:
+                self._art_cache[url]=pix;self._art_cache.move_to_end(url)
+                while len(self._art_cache)>96:self._art_cache.popitem(last=False)
+            else:
+                self._art_failed[url]=time.monotonic()
+                while len(self._art_failed)>96:self._art_failed.popitem(last=False)
             reply.deleteLater()
-        reply.finished.connect(finish)
+            self._art_repaint()
+        reply.readyRead.connect(read);reply.finished.connect(finish)
+    def show_art(self,url):
+        if url!=self._image_url:
+            self._image_url=url;self.art.clear();self.art.setText("♪")
+        pix=self._art_cache.get(url)
+        if pix is not None:self.art.setPixmap(pix.scaled(self.art.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+        elif url:self.request_art(url)
+    def show_lyrics(self):
+        if not self.api.authenticated:return
+        track=lyrics_track(self.current_queue)
+        if not track:return
+        if getattr(self,"_lyrics_dialog",None) is not None:
+            self._lyrics_dialog.close()
+        dialog=QDialog(self);self._lyrics_dialog=dialog
+        dialog.setWindowTitle("Lyrics");dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose);dialog.resize(510,560)
+        layout=QVBoxLayout(dialog);title=label(item_name(track)[:100],"section");title.setTextFormat(Qt.TextFormat.PlainText);title.setWordWrap(True);layout.addWidget(title)
+        info=label("Lyrics","meta");layout.addWidget(info)
+        content=QPlainTextEdit();content.setReadOnly(True);content.setPlainText("Loading lyrics from Music Assistant…");layout.addWidget(content,1)
+        close=QDialogButtonBox(QDialogButtonBox.StandardButton.Close);close.rejected.connect(dialog.close);layout.addWidget(close)
+        dialog.finished.connect(lambda *_:setattr(self,"_lyrics_dialog",None) if getattr(self,"_lyrics_dialog",None) is dialog else None)
+        dialog.open()
+        def show(result=None):
+            if getattr(self,"_lyrics_dialog",None) is not dialog:return
+            status,lyrics=lyrics_display(track,result)
+            info.setText(status);content.setPlainText(lyrics or "No lyrics are available for this track from Music Assistant.")
+        def failed(_):
+            if getattr(self,"_lyrics_dialog",None) is dialog:content.setPlainText("Lyrics are unavailable right now. Music Assistant could not return them.")
+        if lyrics_display(track)[1]:show();return
+        if len(json.dumps(track))>128000:failed(None);return
+        # Explicit request only: use the MA metadata API and its configured providers.
+        self.api.call("metadata/get_track_lyrics",{"track":track},show,failed)
     def render_progress(self):
         if self.seek.isSliderDown():return
         p=self.current_player();q=self.current_queue;m=p.get("current_media") or {};cur=q.get("current_item") or {}
@@ -545,6 +614,7 @@ class Main(QMainWindow):
         authed=self.api.authenticated;avail=bool(authed and self.current_player().get("available"));q=bool(avail and self.queue_id)
         x=self.selected();selq=self.selected_queue();playable=bool(x.get("uri") and x.get("is_playable",True))
         for b in (self.previous,self.pause,self.next,self.stop):b.setEnabled(avail)
+        self.lyrics.setEnabled(bool(authed and lyrics_track(self.current_queue)))
         self.volume.setEnabled(avail and self.current_player().get("volume_level") is not None)
         self.mute.setEnabled(avail and self.current_player().get("volume_muted") is not None)
         for b in (self.shuffle,self.repeat,self.autoplay):b.setEnabled(q)
