@@ -2,6 +2,10 @@
 
 Notable changes to HAQt are recorded here. Development alphas are not stable releases. Android version codes are tracked separately from the desktop Python package version; a private APK upgrade must retain its package identifier and signing key.
 
+## Public development preview — 2026-12-27
+
+- Publish the original HAQt source under MIT; document installation, measurements and alpha limitations. Private dashboards, signing keys and personal APKs remain excluded.
+
 ## Unreleased — desktop
 
 ### Verification

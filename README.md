@@ -11,7 +11,7 @@ with an optional Music Assistant station in the same process. It uses the
 server APIs directly rather than shipping Chromium, Electron, or a WebView.
 The Home Assistant and Music Assistant web/mobile interfaces stay untouched.
 
-> **Development alpha (0.1.0a0).** This is a private development repository,
+> **Development alpha (0.1.0a0).** This is a public development preview,
 > not a finished universal replacement for Lovelace. No affiliation with the
 > Home Assistant or Music Assistant projects is implied.
 
@@ -39,7 +39,10 @@ automations, integrations and media services on the original servers.
 In one initial real-world prototype, two dedicated Chromium app windows used
 about 966 MiB proportional RAM; the one-process native version used about
 126 MiB after both servers were connected (87% lower). This is a
-configuration-specific observation, not a universal memory guarantee.
+configuration-specific observation, not a universal memory guarantee. A later
+prototype measurement on the same host was approximately 174 MiB for the native
+Music station and 233 MiB with the fullscreen HAMC view open. These are summed
+proportional set size (PSS) samples, not a comparison with the official mobile app.
 
 ## Feature overview
 
@@ -85,12 +88,13 @@ existing compatible PySide6 installation, then creates a user-level virtual
 environment and installs missing Python dependencies. It does not use
 administrator privileges, modify your HA server, or import browser credentials.
 
-Clone this repository after you have access, then:
+Clone and install the source:
 
 ```sh
+git clone https://github.com/SirFork1988/HAQt.git
 cd HAQt
 ./install.sh
-haqt --configure
+"$HOME/.local/bin/haqt" --configure
 ```
 
 Or use an existing Python virtual environment:
@@ -100,6 +104,9 @@ python -m pip install .
 haqt --check
 haqt --configure
 ```
+
+For the following Android-builder commands, activate the installer-managed environment with
+`source "$HOME/.local/share/haqt/venv/bin/activate"` (or use the existing virtual environment).
 
 The first launch asks for your Home Assistant server origin, and optionally
 a Music Assistant HTTPS origin. For Home Assistant, authorize through the
@@ -447,9 +454,10 @@ a production package. See [architecture and safety](docs/design.md) and
 No personal dashboard, instance URL, media library, or token is shipped with
 HAQt. The installer and app have no telemetry. Credentials are stored with
 supported OS secure credential stores; if a store cannot save the session,
-sign-in is session-only. Public release and license selection are pending
-review; this private development repository contains an original client
-implementation and uses public APIs.
+sign-in is session-only. The original HAQt client source is available under the [MIT license](LICENSE).
+Optional upstream dependencies, including Qt/PySide6 and the separately fetched
+Sendspin SDK, retain their respective licenses. This is an independent development
+alpha and third-party logos, album artwork, and server content are not licensed by HAQt.
 
 HAQt is an independent, unofficial client. Home Assistant, Music Assistant
 and Qt are their respective projects. Primary documentation:

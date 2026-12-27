@@ -6,6 +6,7 @@ name = "haqt"
 version = "0.1.0a0"
 description = "Native Qt desktop dashboards for Home Assistant, with optional Music Assistant"
 readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.11"
 dependencies = ["PySide6>=6.7,<7", "requests>=2.31,<3", "keyring>=24,<27"]
 classifiers = ["Development Status :: 3 - Alpha", "Environment :: X11 Applications :: Qt", "Operating System :: POSIX :: Linux", "Programming Language :: Python :: 3"]
