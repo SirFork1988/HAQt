@@ -2,6 +2,11 @@
 
 Notable changes to HAQt are recorded here. Development alphas are not stable releases. Android version codes are tracked separately from the desktop Python package version; a private APK upgrade must retain its package identifier and signing key.
 
+## Unreleased — desktop
+
+### Added
+- Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
+
 ## Android 0.1.3-alpha-local (version code 4) — 2026-12-27
 
 ### Added

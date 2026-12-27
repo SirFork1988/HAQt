@@ -3,7 +3,7 @@
 from __future__ import annotations
 import sys,time
 from collections import OrderedDict
-from PySide6.QtCore import Qt,QTimer,QAbstractTableModel,QModelIndex,QUrl,QItemSelectionModel,QRectF,QBuffer,QByteArray,QIODevice,QSize
+from PySide6.QtCore import Qt,QTimer,QAbstractTableModel,QModelIndex,QUrl,QItemSelectionModel,QRectF,QBuffer,QByteArray,QIODevice,QSize,Signal
 from PySide6.QtGui import QIcon,QDesktopServices,QPixmap,QFont,QColor,QPainter,QPen,QImageReader
 from PySide6.QtNetwork import QNetworkAccessManager,QNetworkRequest,QLocalServer,QLocalSocket
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButton,QLineEdit,QListWidget,QTableView,QHeaderView,
@@ -66,6 +66,108 @@ def table(model):
     w.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
     for c in range(1,model.columnCount()):w.setColumnWidth(c,125 if c==1 else 77)
     return w
+class ArtworkLabel(QLabel):
+    activated=Signal()
+    def __init__(self):
+        super().__init__("♪");self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setCursor(Qt.CursorShape.PointingHandCursor);self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName("Open Now Playing");self.setToolTip("Open full Now Playing controls")
+    def mouseReleaseEvent(self,event):
+        if event.button()==Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.activated.emit();event.accept();return
+        super().mouseReleaseEvent(event)
+    def keyPressEvent(self,event):
+        if event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter,Qt.Key.Key_Space):
+            self.activated.emit();event.accept();return
+        super().keyPressEvent(event)
+
+class NowPlayingDialog(QDialog):
+    """A larger view of the existing player/session; opening performs no playback action."""
+    def __init__(self,owner):
+        super().__init__(owner)
+        self.owner=owner;self.setWindowTitle("Now Playing");self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setObjectName("nowPlaying");self.art_url=None;self.drag_players={}
+        outer=QVBoxLayout(self);outer.setContentsMargins(8,8,8,8)
+        self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body=QWidget();self.scroll.setWidget(body);outer.addWidget(self.scroll,1)
+        layout=QVBoxLayout(body);layout.setContentsMargins(8,8,8,8);layout.setSpacing(8)
+        top=QHBoxLayout();top.addWidget(label("NOW PLAYING","caps"),1);close=button("Close",self.close);close.setAccessibleName("Close Now Playing");top.addWidget(close);layout.addLayout(top)
+        self.art=label("♪");self.art.setAlignment(Qt.AlignmentFlag.AlignCenter);self.art.setStyleSheet("font-size:44px;")
+        self.art.setAccessibleName("Expanded album artwork");layout.addWidget(self.art,0,Qt.AlignmentFlag.AlignHCenter)
+        self.title=label("Nothing playing","section");self.artist=label("Select a player","meta");self.output=label("","meta")
+        for w in (self.title,self.artist,self.output):
+            w.setAlignment(Qt.AlignmentFlag.AlignCenter);w.setWordWrap(True);w.setTextFormat(Qt.TextFormat.PlainText);w.setMinimumWidth(0);layout.addWidget(w)
+        seekrow=QHBoxLayout();self.elapsed=label("0:00","meta");seekrow.addWidget(self.elapsed)
+        self.seek=QSlider(Qt.Orientation.Horizontal);self.seek.setAccessibleName("Playback position");seekrow.addWidget(self.seek,1)
+        self.total=label("—","meta");seekrow.addWidget(self.total);layout.addLayout(seekrow)
+        self.seek.sliderPressed.connect(lambda:self.drag_players.update(seek=owner.player_id))
+        self.seek.sliderMoved.connect(lambda n:self.elapsed.setText(time_fmt(n)))
+        self.seek.sliderReleased.connect(lambda:self.apply_slider("seek",self.seek,"seek","position"))
+        transport=QGridLayout();self.buttons={}
+        for i,name in enumerate(("previous","pause","next","stop")):
+            control=button("",lambda _checked=False,n=name:getattr(owner,n).click(),name=="pause")
+            control.setMinimumHeight(44);self.buttons[name]=control;transport.addWidget(control,i//2,i%2)
+        layout.addLayout(transport)
+        layout.addWidget(label("PLAYBACK OPTIONS","caps"))
+        options=QGridLayout()
+        for i,name in enumerate(("shuffle","repeat","crossfade","autoplay","mute","lyrics")):
+            source=getattr(owner,name)
+            control=button("",lambda _checked=False,n=name:getattr(owner,n).click())
+            control.setCheckable(source.isCheckable());control.setMinimumHeight(42);self.buttons[name]=control
+            options.addWidget(control,i//2,i%2)
+        layout.addLayout(options)
+        volrow=QHBoxLayout();volrow.addWidget(label("Volume","caps"))
+        self.volume=QSlider(Qt.Orientation.Horizontal);self.volume.setRange(0,100);self.volume.setAccessibleName("Player volume");volrow.addWidget(self.volume,1)
+        self.vol_num=label("—","meta");volrow.addWidget(self.vol_num);layout.addLayout(volrow)
+        self.volume.sliderPressed.connect(lambda:self.drag_players.update(volume=owner.player_id))
+        self.volume.sliderMoved.connect(lambda n:self.vol_num.setText(str(n)+"%"))
+        self.volume.sliderReleased.connect(lambda:self.apply_slider("volume",self.volume,"volume_set","volume_level"))
+        layout.addStretch(1)
+        screen=owner.screen();bounds=screen.availableGeometry() if screen else None
+        width=min(700,max(260,owner.width()-12),max(260,bounds.width()-16) if bounds else 700)
+        height=min(900,max(440,owner.height()-20),max(440,bounds.height()-32) if bounds else 900)
+        self.resize(width,height);self.setMaximumWidth(max(260,bounds.width()-12) if bounds else 700)
+        if bounds:self.setMaximumHeight(max(440,bounds.height()-24))
+        self.update_art_size()
+    def apply_slider(self,key,slider,command,param):
+        # Never send a drag to a different player if the main selection changed.
+        if slider.isEnabled() and self.drag_players.pop(key,None)==self.owner.player_id:self.owner.control(command,**{param:slider.value()})
+        self.sync()
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if hasattr(self,"art"):self.update_art_size()
+    def update_art_size(self):
+        size=min(470,max(120,self.width()-64))
+        self.art.setFixedSize(size,size);self.refresh_art()
+    def refresh_art(self):
+        owner=self.owner
+        pix=owner._art_cache.get(self.art_url) or owner._art_cache.get(owner._image_url)
+        if pix is not None:self.art.setPixmap(pix.scaled(self.art.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+        else:self.art.clear();self.art.setText("♪")
+    def sync(self):
+        owner=self.owner;p=owner.current_player();queue=owner.current_queue
+        self.title.setText(owner.track.text());self.artist.setText(owner.artist.text())
+        self.output.setText(str(p.get("name") or "No player selected")+" • "+str(p.get("playback_state") or "idle").title())
+        for name,b in self.buttons.items():
+            source=getattr(owner,name);b.setText(source.text());enabled=source.isEnabled()
+            if name=="shuffle":enabled=enabled and "shuffle_enabled" in queue and not queue.get("smart_shuffle_active",False)
+            elif name=="repeat":enabled=enabled and "repeat_mode" in queue
+            elif name=="crossfade":enabled=enabled and "crossfade_enabled" in queue
+            elif name=="autoplay":enabled=enabled and "autoplay_enabled" in queue
+            b.setEnabled(enabled)
+            if b.isCheckable():b.setChecked(source.isChecked())
+        self.seek.setEnabled(owner.seek.isEnabled());self.volume.setEnabled(owner.volume.isEnabled())
+        if not self.seek.isSliderDown():
+            self.seek.setRange(owner.seek.minimum(),owner.seek.maximum());self.seek.setValue(owner.seek.value());self.elapsed.setText(owner.time_current.text())
+        self.total.setText(owner.time_total.text())
+        if not self.volume.isSliderDown():
+            self.volume.setValue(owner.volume.value());self.vol_num.setText(owner.volume_num.text())
+        url=owner._image_url
+        wanted=url.rsplit("?",1)[0]+"?size=512" if url else None
+        if wanted!=self.art_url:self.art_url=wanted;self.refresh_art()
+        elif wanted and wanted in owner._art_cache:self.refresh_art()
+        if wanted and wanted not in owner._art_cache:owner.request_art(wanted)
+
 class Login(QDialog):
     def __init__(self,message,server,parent=None):
         super().__init__(parent);self.setWindowTitle("Sign in to Music Assistant");self.setMinimumWidth(430)
@@ -98,7 +200,7 @@ class Main(QMainWindow):
         self.players={};self.queues={};self.player_id="";self.current_queue={};self.hosts={};self.sections={};self.dj_status={}
         self.page="Playlists";self.offset=0;self.collection=None;self.library_generation=0;self.library_history=[]
         self.queue_generation=0;self.queue_offset=0;self.queue_id="";self.loading_players=False
-        self.login=None;self._image_url=None;self._image_reply=None
+        self.login=None;self._image_url=None;self._image_reply=None;self._now_playing=None
         self.net=QNetworkAccessManager(self)
         self._art_cache=OrderedDict();self._art_pending={};self._art_failed=OrderedDict()
         self.build()
@@ -159,7 +261,7 @@ class Main(QMainWindow):
         self.dj_details=button("Host details",lambda:self.nav.setCurrentRow(PAGES.index("AI Radio")));self.djrow2.addWidget(self.dj_details);rv.addLayout(self.djrow2)
         split.addWidget(right);split.setSizes([163,750,360]);split.setStretchFactor(0,0);split.setStretchFactor(1,1);split.setStretchFactor(2,1);right.setMinimumWidth(245)
         bar=QFrame();self.bar=bar;bar.setObjectName("bar");bv=QVBoxLayout(bar);bv.setContentsMargins(12,9,12,8);bv.setSpacing(7)
-        row=QHBoxLayout();self.playerrow=row;self.art=label("♪");self.art.setAlignment(Qt.AlignmentFlag.AlignCenter);self.art.setFixedSize(54,54);row.addWidget(self.art)
+        row=QHBoxLayout();self.playerrow=row;self.art=ArtworkLabel();self.art.activated.connect(self.open_now_playing);self.art.setFixedSize(54,54);row.addWidget(self.art)
         text=QVBoxLayout();self.track=label("Nothing playing","track");self.track.setWordWrap(True);self.artist=label("Select a player","meta");self.artist.setWordWrap(True);text.addWidget(self.track);text.addWidget(self.artist);row.addLayout(text,3)
         self.previous=button("⏮",lambda:self.control("previous"));self.pause=button("▶ Play",lambda:self.control("play_pause"),True);self.next=button("⏭",lambda:self.control("next"));self.stop=button("■",lambda:self.control("stop"))
         self.transportrow=QHBoxLayout();
@@ -343,10 +445,11 @@ class Main(QMainWindow):
             if model.rowCount():model.dataChanged.emit(model.index(0,0),model.index(model.rowCount()-1,0),[Qt.ItemDataRole.DecorationRole])
         pix=self._art_cache.get(self._image_url)
         if pix is not None:self.art.setPixmap(pix.scaled(self.art.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+        if self._now_playing is not None:self._now_playing.refresh_art()
     def request_art(self,url):
         if not url or url in self._art_pending:return
         if time.monotonic()-self._art_failed.get(url,-1000)<60:return
-        if len(self._art_pending)>=6 and url!=self._image_url:return
+        if len(self._art_pending)>=6 and url!=self._image_url and (self._now_playing is None or url!=self._now_playing.art_url):return
         req=QNetworkRequest(QUrl(url))
         req.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
         req.setTransferTimeout(5000)
@@ -381,6 +484,14 @@ class Main(QMainWindow):
         pix=self._art_cache.get(url)
         if pix is not None:self.art.setPixmap(pix.scaled(self.art.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
         elif url:self.request_art(url)
+    def open_now_playing(self):
+        if self._now_playing is not None:
+            self._now_playing.show();self._now_playing.raise_();self._now_playing.activateWindow();return
+        dialog=NowPlayingDialog(self);self._now_playing=dialog
+        dialog.finished.connect(lambda *_:setattr(self,"_now_playing",None) if self._now_playing is dialog else None)
+        dialog.show();dialog.sync()
+    def sync_now_playing(self):
+        if self._now_playing is not None:self._now_playing.sync()
     def show_lyrics(self):
         if not self.api.authenticated:return
         track=lyrics_track(self.current_queue)
@@ -419,6 +530,7 @@ class Main(QMainWindow):
         self.seek.setRange(0,max(1,int(duration or 0)));self.seek.setValue(int(elapsed))
         self.time_current.setText(time_fmt(elapsed));self.time_total.setText(time_fmt(duration))
         self.seek.setEnabled(bool(duration and p.get("available") and self.api.authenticated))
+        self.sync_now_playing()
     def server_event(self,msg):
         e=msg.get("event");oid=msg.get("object_id");data=msg.get("data")
         if e in ("player_added","player_updated") and isinstance(data,dict):
@@ -627,7 +739,9 @@ class Main(QMainWindow):
         self.prev_page.setEnabled(authed and self.offset>0);self.next_page.setEnabled(authed and len(self.library_model.rows)>=PAGE and self.page not in ("Search","Recently played","AI Radio","Settings"))
         self.queue_prev.setEnabled(q and self.queue_offset>0);self.queue_next.setEnabled(q and self.queue_offset+QUEUE_PAGE<int(self.current_queue.get("items",0)))
         self.refresh.setEnabled(authed)
+        self.sync_now_playing()
     def shutdown(self):
+        if self._now_playing is not None:self._now_playing.close()
         for timer in (self.tick,self.poll,self.queue_timer,self.search_timer):timer.stop()
         if self.login:self.login.reject()
         self.api.close()

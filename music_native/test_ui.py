@@ -132,4 +132,28 @@ class TestUi(unittest.TestCase):
         self.assertEqual(dialog.findChild(QPlainTextEdit).toPlainText(),"00:09   Synthetic text")
         dialog.close();self.app.processEvents()
         self.assertIsNone(w._lyrics_dialog)
+    def test_large_now_playing_click_and_controls(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        w=self.w
+        track={"name":"Synthetic track","item_id":"sample","provider":"library","media_type":"track","artists":[{"name":"Sample artist"}]}
+        w.queues[w.queue_id]={"queue_id":w.queue_id,"state":"paused","active":True,"current_item":{"name":"Synthetic track","duration":180,"media_item":track},"elapsed_time":43,"shuffle_enabled":False,"repeat_mode":"off","crossfade_enabled":False,"autoplay_enabled":False}
+        w.render_player();before=len(self.api.commands)
+        QTest.mouseClick(w.art,Qt.MouseButton.LeftButton);self.app.processEvents()
+        dialog=w._now_playing;self.assertIsNotNone(dialog);self.assertTrue(dialog.isVisible())
+        self.assertEqual(len(self.api.commands),before)
+        self.assertEqual(dialog.title.text(),"Synthetic track")
+        self.assertEqual(dialog.seek.value(),43)
+        self.assertTrue(dialog.buttons["shuffle"].isEnabled())
+        self.assertTrue(dialog.buttons["lyrics"].isEnabled())
+        dialog.buttons["shuffle"].click()
+        self.assertIn(("player_queues/shuffle",{"queue_id":"bed","shuffle_enabled":True}),self.api.commands)
+        dialog.close();self.app.processEvents();self.assertIsNone(w._now_playing)
+        for width,height in ((400,1280),(320,1024)):
+            w.resize(width,height);self.app.processEvents()
+            QTest.mouseClick(w.art,Qt.MouseButton.LeftButton);self.app.processEvents()
+            dialog=w._now_playing;self.assertIsNotNone(dialog)
+            self.assertLessEqual(dialog.width(),width)
+            self.assertEqual(dialog.scroll.horizontalScrollBar().maximum(),0)
+            dialog.close();self.app.processEvents();self.assertIsNone(w._now_playing)
 if __name__=="__main__":unittest.main()
