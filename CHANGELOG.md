@@ -4,6 +4,9 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 
 ## Unreleased — desktop
 
+### Verification
+- Added a full host-to-Music/HAMC smoke test using the real embedded widget with a synthetic API, in addition to standalone tests. Verifies fullscreen navigation without playback commands.
+
 ### Added
 - Artist detail pages in ordinary desktop and HAMC with server-provided photo gallery, biography/metadata, image-backed albums, tracks, and real top-tracks endpoint where available. Saved Library and Spotify artist sources are explicit; bounded exact-credit fallback is not labeled ranked. Back preserves artist and search context.
 

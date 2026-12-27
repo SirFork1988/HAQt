@@ -60,6 +60,25 @@ class UI(unittest.TestCase):
   self.assertIn('font-size:12px',self.w.music.styleSheet())
   self.assertIn('border-radius:2px',self.w.music.styleSheet())
   self.assertTrue(self.w.music.isVisible());self.assertEqual(self.c.calls,[])
+ def test_real_embedded_music_and_hamc(self):
+  from unittest.mock import patch
+  from music_native import create_embedded
+  from music_native.test_ui import FakeApi
+  api=FakeApi()
+  # Keep the real widget and import path; only replace the remote API.
+  def embedded(*args,**kwargs):
+   return create_embedded(*args,**kwargs,api=api,auto_connect=False)
+  self.w.music_server='https://example.invalid'
+  with patch('music_native.create_embedded',side_effect=embedded):
+   self.w.open_music()
+   self.assertIsNotNone(self.w.music)
+   self.assertIs(self.w.music.api,api)
+   dialog=self.w.open_hamc()
+   self.assertIsNotNone(dialog)
+   self.assertTrue(dialog.isFullScreen())
+   self.w.close_hamc()
+  self.assertEqual(self.c.calls,[])
+  self.assertFalse(any(c.startswith('players/cmd/') or c.endswith('play_media') for c,_ in api.commands))
  def test_failed_card_does_not_break_view(self):
   bad=self.w.card({'type':'gauge','entity':'sensor.example','min':'bad'})
   self.assertTrue(any('could not be displayed' in x.text() for x in bad.findChildren(QLabel)))
