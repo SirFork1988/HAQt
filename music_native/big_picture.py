@@ -5,13 +5,13 @@ and the existing Main panel perform every explicitly requested operation.
 """
 from __future__ import annotations
 from PySide6.QtCore import (Qt, QSize, QTimer, QEvent, QPoint, QRect, Signal,
-                            QItemSelectionModel, QSignalBlocker)
+                            QItemSelectionModel, QSignalBlocker, QSettings)
 from PySide6.QtGui import QColor, QPainter, QFont, QPen, QFontMetrics, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QDialog, QWidget, QLabel, QPushButton, QLineEdit,
     QComboBox, QSlider, QStackedWidget, QVBoxLayout, QHBoxLayout, QBoxLayout, QGridLayout,
     QListView, QStyledItemDelegate, QStyle, QAbstractItemView, QFrame, QScrollArea,
     QSizePolicy, QScroller, QMessageBox)
-from .ma_api import item_name,item_artist
+from .ma_api import item_name,item_artist,SEARCH_SOURCES,SEARCH_TYPES
 from .main import PAGES
 
 BIG_STYLE = """
@@ -52,6 +52,49 @@ QScrollBar::handle:vertical { background:#416582; min-height:24px; border-radius
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0px; }
 """
 
+# Presets change only HAMC, including the custom-painted card delegate.
+# Values: hue, surface saturation, highlight saturation, darkness adjustment.
+HAMC_THEMES={
+    "Midnight Blue":(210,.55,.85,0),
+    "Crimson Glass":(352,.48,.93,-.045),
+    "Obsidian":(215,.06,.16,-.06),
+    "Aurora":(165,.46,.81,-.015),
+    "Amethyst":(276,.43,.84,-.015),
+    "Golden Dusk":(42,.42,.87,-.022),
+    "Forest":(105,.38,.76,-.027),
+    "Deep Ocean":(190,.60,.89,-.028),
+    "Slate":(217,.22,.52,.022),
+    "Neon Violet":(310,.52,.96,-.035),
+    "Copper":(22,.50,.88,-.02),
+    "Rosewood":(329,.38,.69,-.015),
+}
+# Highlight fills remain dark enough to retain readable white text.
+_HIGHLIGHT_FILLS={"#245b89","#1f78bf","#1f78c3","#248bdc","#257abf","#235983","#2b628f","#234564"}
+def _contrast_white(c):
+    def linear(x):return x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4
+    return 1.05/(.05+.2126*linear(c.redF())+.7152*linear(c.greenF())+.0722*linear(c.blueF()))
+def theme_color(name,color):
+    name=name if name in HAMC_THEMES else "Midnight Blue"
+    h,surface,accent,offset=HAMC_THEMES[name]
+    c=QColor(color)
+    if name=="Midnight Blue" and color not in _HIGHLIGHT_FILLS:return c.name()
+    _,sat,light,_=c.getHslF()
+    if name!="Midnight Blue":
+        # Keep light foregrounds pastel and saturated accents vivid, low-light
+        # panels near black. No compositing/transparency dependency.
+        amount=surface if light<.39 else accent if light<.77 else min(accent,.42)
+        if sat<.08 and light>.85:amount=0
+        if light<.46:light=max(.035,min(.95,light+offset))
+        c=QColor.fromHslF(h/360,amount,light)
+    if color in _HIGHLIGHT_FILLS:
+        hue,saturation,light,_=c.getHslF()
+        while _contrast_white(c)<4.5 and light>.13:
+            light-=.015;c=QColor.fromHslF(max(0,hue),saturation,light)
+    return c.name()
+def theme_stylesheet(name):
+    import re
+    return re.sub(r"#[0-9a-fA-F]{6}",lambda m:theme_color(name,m.group(0)),BIG_STYLE)
+
 def _label(text="",name=None):
     w=QLabel(str(text));w.setTextFormat(Qt.TextFormat.PlainText)
     if name:w.setObjectName(name)
@@ -91,16 +134,20 @@ class CardDelegate(QStyledItemDelegate):
         painter.save()
         try:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            tone=lambda color:theme_color(getattr(self.view.window(),"theme_name","Midnight Blue"),color)
             r=option.rect.adjusted(4,4,-4,-4)
             chosen=bool(option.state & QStyle.StateFlag.State_Selected)
             focused=chosen and self.view.hasFocus()
-            painter.setBrush(QColor("#2b628f" if focused else "#234564" if chosen else "#1a314a"))
-            painter.setPen(QPen(QColor("#99dcff" if focused else "#4584b2" if chosen else "#284764"),2))
+            painter.setBrush(QColor(tone("#2b628f" if focused else "#234564" if chosen else "#1a314a")))
+            painter.setPen(QPen(QColor(tone("#99dcff" if focused else "#4584b2" if chosen else "#284764")),2))
             painter.drawRoundedRect(r,11,11)
             model=index.model();row=model.at(index.row())
             item=row.get("media_item") or row
             name=model.data(index,Qt.ItemDataRole.DisplayRole) or item_name(row)
             byline=item_artist(item) or str(row.get("_subtitle") or row.get("media_type") or row.get("provider") or "")
+            if not self.queue:
+                provider=str(item.get("provider") or "");badge="LIBRARY" if provider=="library" else "SPOTIFY" if provider.lower().startswith("spotify") else provider.upper()[:13]
+                kind=str(item.get("media_type") or "").upper();byline=" · ".join(x for x in (kind,badge,item_artist(item)) if x) or byline
             if self.queue:
                 art=QRect(r.x()+8,r.y()+6,max(36,r.height()-12),max(36,r.height()-12))
                 label_x=art.right()+10; title=QRect(label_x,r.y()+5,max(1,r.right()-label_x-7),25)
@@ -111,16 +158,16 @@ class CardDelegate(QStyledItemDelegate):
                 title=QRect(r.x()+9,art.bottom()+4,r.width()-18,22)
                 subtitle=QRect(r.x()+9,art.bottom()+26,r.width()-18,18)
             icon=model.data(index,Qt.ItemDataRole.DecorationRole)
-            painter.setPen(Qt.PenStyle.NoPen);painter.setBrush(QColor("#28496b"))
+            painter.setPen(Qt.PenStyle.NoPen);painter.setBrush(QColor(tone("#28496b")))
             painter.drawRoundedRect(art,8,8)
             if isinstance(icon,QIcon) and not icon.isNull():
                 pix=icon.pixmap(art.size());dx=art.x()+(art.width()-pix.width())//2;dy=art.y()+(art.height()-pix.height())//2
                 painter.drawPixmap(dx,dy,pix)
             else:
-                f=QFont(painter.font());f.setPixelSize(26 if self.queue else 42);painter.setFont(f);painter.setPen(QColor("#76b7e5"))
+                f=QFont(painter.font());f.setPixelSize(26 if self.queue else 42);painter.setFont(f);painter.setPen(QColor(tone("#76b7e5")))
                 painter.drawText(art,Qt.AlignmentFlag.AlignCenter,"♪")
             _elide(painter,name,title,17 if self.queue else 15,"#ffffff",QFont.Weight.DemiBold)
-            _elide(painter,byline,subtitle,13,"#b9cce2")
+            _elide(painter,byline,subtitle,13,tone("#b9cce2"))
         finally:painter.restore()
 
 class GuardedSlider(QSlider):
@@ -166,13 +213,16 @@ class GuardedSlider(QSlider):
 
 class BigPictureDialog(QDialog):
     """Fullscreen, keyboard/touch-friendly native media center."""
-    def __init__(self,owner,parent=None):
+    def __init__(self,owner,parent=None,settings=None):
         super().__init__(parent or owner.window())
+        self.theme_settings=settings if settings is not None else QSettings("HAQt","HAMC")
+        self.theme_name=str(self.theme_settings.value("theme","Midnight Blue"))
+        if self.theme_name not in HAMC_THEMES:self.theme_name="Midnight Blue"
         self.owner=owner;self._ready=False;self._closing=False;self._page="Now Playing";self._fit=None
         self.setObjectName("haqtBigPicture");self.setWindowTitle("HAMC — Home Assistant Media Center")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowFlags(Qt.WindowType.Dialog|Qt.WindowType.WindowCloseButtonHint|Qt.WindowType.WindowTitleHint)
-        self.setStyleSheet(BIG_STYLE);self.setMinimumSize(240,360);self.resize(1280,720)
+        self.setStyleSheet(theme_stylesheet(self.theme_name));self.setMinimumSize(240,360);self.resize(1280,720)
         root=QWidget();root.setObjectName("bpRoot")
         outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.addWidget(root)
         self.layout_root=_vertical(root,18,9)
@@ -193,14 +243,20 @@ class BigPictureDialog(QDialog):
         self.layout_root.addLayout(row)
         self.header_nav=QBoxLayout(QBoxLayout.Direction.LeftToRight);self.header_nav.setSpacing(9)
         bar=QWidget();bar.setMinimumWidth(0);nav=_horizontal();bar.setLayout(nav);self.nav_buttons={}
-        for p in ("Now Playing","Library","Queue"):
+        for p in ("Now Playing","Library","Search","Queue"):
             b=_button(p,lambda p=p:self.set_page(p),checkable=True);self.nav_buttons[p]=b;nav.addWidget(b,1)
         self.header_nav.addWidget(bar,4)
         self.player=QComboBox();self.player.setAccessibleName("Select Music Assistant player")
         self.player.setMinimumHeight(48);self.player.setMinimumWidth(0);self.player.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
-        self.player.currentIndexChanged.connect(self.select_player);self.header_nav.addWidget(self.player,2)
+        self.player.currentIndexChanged.connect(self.select_player)
+        selectors=QWidget();sl=_horizontal(0,6);selectors.setLayout(sl);selectors.setMinimumWidth(0);sl.addWidget(self.player,1)
+        self.theme_combo=QComboBox();self.theme_combo.addItems(HAMC_THEMES);self.theme_combo.setAccessibleName("HAMC color theme");self.theme_combo.setToolTip("HAMC color theme; choose Midnight Blue to reset");self.theme_combo.setMinimumHeight(48);self.theme_combo.setMinimumWidth(0);self.theme_combo.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed);self.theme_combo.setCurrentText(self.theme_name);self.theme_combo.currentTextChanged.connect(self.apply_theme);sl.addWidget(self.theme_combo,1);self.header_nav.addWidget(selectors,3)
         self.layout_root.addLayout(self.header_nav)
 
+    def apply_theme(self,name):
+        if name not in HAMC_THEMES:return
+        self.theme_name=name;self.theme_settings.setValue("theme",name);self.theme_settings.sync();self.setStyleSheet(theme_stylesheet(name))
+        for view in (self.library_grid,self.queue_view):view.viewport().update()
     def build_pages(self):
         self.stack=QStackedWidget();self.stack.setMinimumSize(0,0);self.stack.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Expanding)
         self.layout_root.addWidget(self.stack,1)
@@ -259,9 +315,16 @@ class BigPictureDialog(QDialog):
         for i in range(self.owner.category.count()):self.library_category.addItem(self.owner.category.itemText(i))
         self.library_category.setMinimumHeight(46);self.library_category.setMinimumWidth(0);self.library_category.currentTextChanged.connect(self.choose_category);self.library_filters.addWidget(self.library_category,1)
         searchbar=QWidget();sr=_horizontal();searchbar.setLayout(sr);searchbar.setMinimumWidth(0)
-        self.library_search=QLineEdit();self.library_search.setMinimumWidth(0);self.library_search.setAccessibleName("Search or filter music");self.library_search.setMinimumHeight(46);self.library_search.returnPressed.connect(self.search_now);sr.addWidget(self.library_search,1)
+        self.library_search=QLineEdit();self.library_search.setMinimumWidth(0);self.library_search.setAccessibleName("Search or filter music");self.library_search.setMinimumHeight(46);self.library_search.returnPressed.connect(self.search_now);self.library_search.textEdited.connect(self.owner.search.setText);sr.addWidget(self.library_search,1)
         self.search_button=_button("Search",self.search_now);self.search_button.setMaximumWidth(110);sr.addWidget(self.search_button);self.library_filters.addWidget(searchbar,4)
         lv.addLayout(self.library_filters)
+        self.search_panel=_panel();sp=_vertical(self.search_panel,10,6)
+        self.search_title=_label("SEARCH MUSIC  ·  DISCOVER YOUR NEXT FAVORITE","bpEyebrow");self.search_title.setWordWrap(True);sp.addWidget(self.search_title)
+        self.search_options=QBoxLayout(QBoxLayout.Direction.LeftToRight);self.search_options.setSpacing(8)
+        for title,items,slot,attr in (("SOURCE",SEARCH_SOURCES,self.choose_search_source,"search_source"),("MEDIA TYPE",SEARCH_TYPES,self.choose_search_type,"search_type")):
+            box=QWidget();bl=_vertical(box,0,3);bl.addWidget(_label(title,"bpMuted"));combo=QComboBox();combo.addItems(items);combo.setAccessibleName(title.title());combo.setMinimumHeight(48);combo.setMinimumWidth(0);combo.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed);combo.currentTextChanged.connect(slot);bl.addWidget(combo);self.search_options.addWidget(box,1);setattr(self,attr,combo)
+        sp.addLayout(self.search_options)
+        self.search_hint=_label("Library includes saved music; genres and radio are library-only.","bpMuted");self.search_hint.setWordWrap(True);sp.addWidget(self.search_hint);lv.addWidget(self.search_panel)
         v=QListView();self.library_grid=v;v.setModel(self.owner.library_model);v.setModelColumn(0)
         v.setViewMode(QListView.ViewMode.IconMode);v.setFlow(QListView.Flow.LeftToRight);v.setWrapping(True)
         v.setResizeMode(QListView.ResizeMode.Adjust);v.setMovement(QListView.Movement.Static);v.setUniformItemSizes(True);v.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -306,13 +369,15 @@ class BigPictureDialog(QDialog):
 
     def set_page(self,page):
         if page not in self.nav_buttons:return
-        self._page=page;self.stack.setCurrentIndex(("Now Playing","Library","Queue").index(page))
+        self._page=page;self.stack.setCurrentIndex({"Now Playing":0,"Library":1,"Search":1,"Queue":2}[page])
+        if page=="Search" and self.owner.page!="Search":self.choose_library("Search")
+        elif page=="Library" and self.owner.page=="Search":self.choose_library("Playlists")
         for p,b in self.nav_buttons.items():b.setChecked(p==page)
         self.footer.setVisible(page!="Now Playing")
         self.fit_layout();self.sync()
 
     def browse(self,page):
-        self.set_page("Library");self.choose_library(page)
+        self.set_page("Search" if page=="Search" else "Library");self.choose_library(page)
         self.library_kind.setFocus()
 
     def choose_library(self,page):
@@ -321,7 +386,11 @@ class BigPictureDialog(QDialog):
         if self.owner.nav.currentRow()!=i:self.owner.nav.setCurrentRow(i)
         elif self.owner.page!=page:self.owner.navigate(page)
         with QSignalBlocker(self.library_kind):self.library_kind.setCurrentText(page)
-        self.library_search.setText(self.owner.search.text());self.sync()
+        self.library_search.setText(self.owner.search.text())
+        if self._page in ("Library","Search"):
+            self._page="Search" if page=="Search" else "Library"
+            for p,b in self.nav_buttons.items():b.setChecked(p==self._page)
+        self.sync()
 
     def choose_category(self,name):
         if self.owner.page!="Favorites" or self.owner.collection:return
@@ -329,6 +398,10 @@ class BigPictureDialog(QDialog):
         if i>=0 and i!=self.owner.category.currentIndex():self.owner.category.setCurrentIndex(i)
         self.sync()
 
+    def choose_search_source(self,source):
+        self.owner.search_source.setCurrentText(source);self.sync()
+    def choose_search_type(self,kind):
+        self.owner.search_type.setCurrentText(kind);self.sync()
     def search_now(self):
         if not self.owner.api.authenticated:return
         self.owner.search.setText(self.library_search.text());self.owner.search_now();self.sync()
@@ -419,6 +492,14 @@ class BigPictureDialog(QDialog):
         self.queue_heading.setText("Queue  ·  "+o.queue_heading.text()[:80]);self.queue_info.setText(o.queue_status.text()[:160])
         with QSignalBlocker(self.library_kind):self.library_kind.setCurrentText(o.page)
         self.library_category.setVisible(o.page=="Favorites" and not o.collection)
+        searching=o.page=="Search" and not o.collection
+        self.search_panel.setVisible(searching);self.library_kind.setVisible(not searching)
+        with QSignalBlocker(self.search_source):self.search_source.setCurrentText(o.search_source.currentText())
+        with QSignalBlocker(self.search_type):self.search_type.setCurrentText(o.search_type.currentText())
+        self.search_hint.setText("Genres and radio search the local Music Assistant library." if o.search_type.currentText() in ("Genres","Radio") else "Search saved library music and Spotify's available catalog. Choose a media type to narrow results.")
+        self.search_source.setEnabled(o.api.authenticated);self.search_type.setEnabled(o.api.authenticated)
+        self.library_search.setMinimumHeight(52 if searching else 46)
+        self.library_search.setStyleSheet("font-size:19px;" if searching else "")
         with QSignalBlocker(self.library_category):self.library_category.setCurrentText(o.category.currentText())
         if not self.library_search.hasFocus():self.library_search.setText(o.search.text())
         self.library_search.setPlaceholderText(o.search.placeholderText());self.search_button.setEnabled(o.api.authenticated)
@@ -462,7 +543,7 @@ class BigPictureDialog(QDialog):
         direction=QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
         key=(narrow,short)
         if self._fit!=key:
-            self._fit=key;self.header_nav.setDirection(direction);self.library_filters.setDirection(direction)
+            self._fit=key;self.header_nav.setDirection(direction);self.library_filters.setDirection(direction);self.search_options.setDirection(direction)
             self.hero_layout.setDirection(direction)
             self.hero_layout.setContentsMargins(8 if narrow else 16,8 if narrow else 14,8 if narrow else 16,8 if narrow else 14)
             self.hero_layout.setSpacing(9 if narrow else 18)
@@ -543,12 +624,12 @@ class BigPictureDialog(QDialog):
                 if self._directional(widget,key):return True
         return super().eventFilter(widget,event)
 
-def open_big_picture(owner,parent=None,*,fullscreen=True):
+def open_big_picture(owner,parent=None,*,fullscreen=True,settings=None):
     """Present or refocus the one media-center window; no playback/connect."""
     current=getattr(owner,"_haqt_big_picture",None)
     if current is not None and not current._closing:
         current.raise_();current.activateWindow();return current
-    dialog=BigPictureDialog(owner,parent);owner._haqt_big_picture=dialog
+    dialog=BigPictureDialog(owner,parent,settings=settings);owner._haqt_big_picture=dialog
     def released(*_):
         dialog._closing=True;dialog.timer.stop();dialog.seek.delay.stop();dialog.volume.delay.stop()
         if getattr(owner,"_haqt_big_picture",None) is dialog:owner._haqt_big_picture=None

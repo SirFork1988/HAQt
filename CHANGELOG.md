@@ -5,6 +5,10 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ## Unreleased — desktop
 
 ### Added
+- Dedicated HAMC advanced search station with Library/Spotify/Both or all-provider source and media-type filters, mapped genre tracks, source-labeled artwork tiles and preserved Back state.
+- Twelve locally persisted, independent HAMC presets, including Crimson Glass; Midnight Blue restores the initial theme.
+
+### Added
 - HAMC (Home Assistant Media Center), a native fullscreen TV-style interface with a fixed independent navy/blue theme, shared Music Assistant session, large artwork, library, queue, player and playback controls, keyboard navigation, and Escape/Exit. No new server session or autoplay.
 
 ### Changed
@@ -24,7 +28,7 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 - Artist detail pages with server-provided metadata, description, artwork, genre, album/track sections and mapped Spotify catalog browsing. Back restores the previous artist/search state.
 
 ### Verification
-- Actual Music Assistant server confirmed a unique live private player alongside the stale alias and returned the expected artist details, albums and tracks. Android signed package and regression checks passed; real-device playback and perceived search latency still require acceptance.
+- Actual Music Assistant server confirmed a unique live private player alongside the stale alias and returned the expected artist details, albums and tracks. Android signed package and regression checks passed; foreground playback was confirmed by the user on a real Pixel 9 Pro XL. Search latency and background playback remain unverified.
 
 ## Android 0.1.4-alpha-local (version code 5) — 2026-12-27
 

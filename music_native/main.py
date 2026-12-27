@@ -277,6 +277,10 @@ class Main(QMainWindow):
         filterrow=QHBoxLayout();self.filterrow=filterrow;self.search=QLineEdit();self.search.setPlaceholderText("Filter this library…");filterrow.addWidget(self.search,1)
         self.category=QComboBox();self.category.addItems(LIBRARIES);self.category.setCurrentText("Tracks");self.category.hide();filterrow.addWidget(self.category)
         self.find=button("Search",self.search_now);filterrow.addWidget(self.find);lv.addLayout(filterrow)
+        self.search_controls=QWidget();sr=QHBoxLayout(self.search_controls);sr.setContentsMargins(0,0,0,0);sr.setSpacing(6)
+        self.search_source=QComboBox();self.search_source.addItems(SEARCH_SOURCES);self.search_source.setAccessibleName("Search source");self.search_source.setMinimumWidth(0);sr.addWidget(self.search_source,1)
+        self.search_type=QComboBox();self.search_type.addItems(SEARCH_TYPES);self.search_type.setAccessibleName("Search media type");self.search_type.setMinimumWidth(0);sr.addWidget(self.search_type,1)
+        self.search_source.currentTextChanged.connect(self.search_source_changed);self.search_type.currentTextChanged.connect(self.search_type_changed);self.search_controls.hide();lv.addWidget(self.search_controls)
         self.library_model=Rows();self.library_model.artwork=self.row_art;self.library=table(self.library_model);lv.addWidget(self.library,1)
         pages=QHBoxLayout();self.pagesrow=pages;self.prev_page=button("‹ Previous page",lambda:self.change_page(-1));pages.addWidget(self.prev_page)
         self.page_label=label("Page 1","meta");pages.addWidget(self.page_label,1,Qt.AlignmentFlag.AlignCenter)
@@ -642,12 +646,17 @@ class Main(QMainWindow):
         if not page:return
         self.search_timer.stop();self.library_history.clear()
         self.page=page;self.collection=None;self.offset=0;self.search.blockSignals(True);self.search.clear();self.search.blockSignals(False)
-        self.heading.setText(page);self.back.hide();self.category.setVisible(page=="Favorites")
-        self.search.setPlaceholderText("Search all music providers…" if page=="Search" else "Filter this library…")
+        self.heading.setText(page);self.back.hide();self.category.setVisible(page=="Favorites");self.search_controls.setVisible(page=="Search")
+        self.search.setPlaceholderText("Search artists, albums, tracks, playlists…" if page=="Search" else "Filter this library…")
         self.search.setEnabled(page not in ("Settings","AI Radio","Recently played"));self.find.setEnabled(self.search.isEnabled())
         self.load_library()
     def filter_changed(self,_):
         if self.page!="Search" or self.collection:self.search_timer.start(380)
+    def search_source_changed(self,source):
+        if source=="Spotify" and self.search_type.currentText() in ("Genres","Radio"):
+            self.search_type.setCurrentText("All media")
+    def search_type_changed(self,kind):
+        if kind in ("Genres","Radio") and self.search_source.currentText()!="Library":self.search_source.setCurrentText("Library")
     def search_now(self):self.offset=0;self.load_library()
     def change_page(self,delta):self.offset=max(0,self.offset+delta*PAGE);self.load_library()
     def load_library(self):
@@ -674,10 +683,12 @@ class Main(QMainWindow):
             if not term:self.subtitle.setText("Enter an artist, track, album or playlist and press Search.");self.refresh_enable();return
             def results(res):
                 combined=[]
-                for k,lst in (res or {}).items() if isinstance(res,dict) else []:
+                # Deterministic category groups; no provider or metadata is fabricated.
+                for k in ("artists","albums","tracks","playlists","genres","radio"):
+                    lst=(res or {}).get(k,[]) if isinstance(res,dict) else []
                     if isinstance(lst,list):combined.extend(lst)
                 got(combined)
-            self.call("music/search",{"search_query":term,"media_types":MEDIA_TYPES,"limit":35},results);return
+            self.call("music/search",search_query_args(term,self.search_source.currentText(),self.search_type.currentText()),results);return
         if self.page=="Recently played":
             self.call("music/recently_played_items",{"limit":PAGE},got);return
         if self.page=="AI Radio":
@@ -697,7 +708,7 @@ class Main(QMainWindow):
     def _library_snapshot(self):
         index=self.library.currentIndex()
         return {"page":self.page,"collection":self.collection,"offset":self.offset,
-                "query":self.search.text(),"category":self.category.currentText(),
+                "query":self.search.text(),"category":self.category.currentText(),"source":self.search_source.currentText(),"media_type":self.search_type.currentText(),
                 "rows":list(self.library_model.rows),"heading":self.heading.text(),
                 "subtitle":self.subtitle.text(),"page_label":self.page_label.text(),
                 "row":index.row() if index.isValid() else -1,"column":index.column() if index.isValid() else 0,
@@ -712,7 +723,9 @@ class Main(QMainWindow):
         self.search.blockSignals(True);self.search.setText(state["query"]);self.search.blockSignals(False)
         self.category.blockSignals(True);self.category.setCurrentText(state["category"]);self.category.blockSignals(False)
         self.category.setVisible(self.page=="Favorites" and not self.collection)
-        self.search.setPlaceholderText("Search all music providers…" if self.page=="Search" and not self.collection else "Filter this library…")
+        self.search_controls.setVisible(self.page=="Search" and not self.collection)
+        self.search_source.setCurrentText(state.get("source","Library + Spotify"));self.search_type.setCurrentText(state.get("media_type","All media"))
+        self.search.setPlaceholderText("Search artists, albums, tracks, playlists…" if self.page=="Search" and not self.collection else "Filter this library…")
         self.heading.setText(state["heading"]);self.subtitle.setText(state["subtitle"]);self.page_label.setText(state["page_label"])
         self.back.setVisible(bool(self.library_history));self.library_model.reset(state["rows"])
         if 0<=state["row"]<self.library_model.rowCount():
@@ -739,12 +752,12 @@ class Main(QMainWindow):
             return
         if x.get("media_type") in COLLECTIONS:
             self.search_timer.stop();self.library_history.append(self._library_snapshot())
-            self.collection=x;self.offset=0;self.heading.setText(item_name(x));self.back.show();self.category.hide()
+            self.collection=x;self.offset=0;self.heading.setText(item_name(x));self.back.show();self.category.hide();self.search_controls.hide()
             self.search.blockSignals(True);self.search.clear();self.search.blockSignals(False);self.search.setPlaceholderText("Filter this library…")
             self.load_library()
     def play_item(self,option,shuffle=None):
         x=self.selected()
-        if not x.get("uri") or not self.current_player().get("available"):return self.note("Select playable media and an available player.")
+        if x.get("media_type")=="genre" or not x.get("uri") or not self.current_player().get("available"):return self.note("Select playable media and an available player.")
         self.mutate(*play_call(self.player_id,x["uri"],option,shuffle),after=lambda:QTimer.singleShot(350,self.load_queue))
     def toggle_fav(self):
         x=self.selected();uri=x.get("uri")
@@ -777,7 +790,7 @@ class Main(QMainWindow):
         QMessageBox.information(self,item_name(h),f"Host: {item_name(h)}\nVoice engine: {h.get('tts_engine') or 'Default'}\nVoice: {(h.get('options') or {}).get('voice','Default')}\nSegments: {', '.join(sections) or 'None'}\n\n{h.get('instructions','')}")
     def refresh_enable(self,*_):
         authed=self.api.authenticated;avail=bool(authed and self.current_player().get("available"));q=bool(avail and self.queue_id)
-        x=self.selected();selq=self.selected_queue();playable=bool(x.get("uri") and x.get("is_playable",True))
+        x=self.selected();selq=self.selected_queue();playable=bool(x.get("uri") and x.get("is_playable",True) and x.get("media_type")!="genre")
         for b in (self.previous,self.pause,self.next,self.stop):b.setEnabled(avail)
         self.lyrics.setEnabled(bool(authed and lyrics_track(self.current_queue)))
         self.volume.setEnabled(avail and self.current_player().get("volume_level") is not None)
@@ -789,7 +802,7 @@ class Main(QMainWindow):
         self.favorite.setEnabled(authed and playable and self.page!="AI Radio")
         self.openitem.setEnabled(authed and bool(x) and (x.get("media_type") in COLLECTIONS or self.page in ("AI Radio","Settings")))
         self.queue_play.setEnabled(q and bool(selq));self.queue_remove.setEnabled(q and bool(selq));self.queue_clear.setEnabled(q and bool(self.current_queue.get("items")))
-        self.prev_page.setEnabled(authed and self.offset>0);self.next_page.setEnabled(authed and len(self.library_model.rows)>=PAGE and self.page not in ("Search","Recently played","AI Radio","Settings"))
+        self.prev_page.setEnabled(authed and self.offset>0);self.next_page.setEnabled(authed and len(self.library_model.rows)>=PAGE and (self.collection or self.page not in ("Search","Recently played","AI Radio","Settings")))
         self.queue_prev.setEnabled(q and self.queue_offset>0);self.queue_next.setEnabled(q and self.queue_offset+QUEUE_PAGE<int(self.current_queue.get("items",0)))
         self.refresh.setEnabled(authed)
         self.sync_now_playing()

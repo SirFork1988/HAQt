@@ -10,7 +10,16 @@ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home()/".config"))) / "
 PAGE = 100
 LIBRARIES = {"Playlists":"playlists","Artists":"artists","Albums":"albums","Tracks":"tracks","Radio":"radios"}
 MEDIA_TYPES = ["playlist","artist","album","track","radio"]
-COLLECTIONS = {"artist":"music/artists/artist_tracks","album":"music/albums/album_tracks","playlist":"music/playlists/playlist_tracks"}
+COLLECTIONS = {"artist":"music/artists/artist_tracks","album":"music/albums/album_tracks","playlist":"music/playlists/playlist_tracks","genre":"music/genres/tracks"}
+SEARCH_SOURCES = {"Library + Spotify":["library","spotify"],"Library":["library"],"Spotify":["spotify"],"All providers":None}
+SEARCH_TYPES = {"All media":None,"Artists":"artist","Albums":"album","Tracks":"track","Playlists":"playlist","Genres":"genre","Radio":"radio"}
+def search_query_args(term,source="Library + Spotify",kind="All media"):
+    providers=SEARCH_SOURCES[source];media_type=SEARCH_TYPES[kind]
+    if media_type in ("genre","radio"):providers=["library"]
+    media_types=[media_type] if media_type else (["artist","album","track","playlist"] if source=="Spotify" else ["artist","album","track","playlist","genre","radio"])
+    args={"search_query":term.strip(),"media_types":media_types,"limit":35}
+    if providers is not None:args["providers"]=list(providers)
+    return args
 PLAYER_COMMANDS = {"play","pause","play_pause","previous","next","stop","seek","volume_set","volume_mute"}
 QUEUE_COMMANDS = {"shuffle","repeat","crossfade","autoplay","play_index","delete_item","move_item","clear"}
 PLAY_OPTIONS = {"play","replace","next","replace_next","add"}
@@ -118,6 +127,7 @@ def library_query(page,search="",offset=0,favorites=False):
     return "music/"+LIBRARIES[page]+"/library_items",args
 def collection_query(item,offset=0):
     command=COLLECTIONS[item.get("media_type","")]
+    if item.get("media_type")=="genre":return command,{"item_id":str(item["item_id"]),"limit":PAGE,"offset":max(0,int(offset))}
     return command,{"item_id":str(item["item_id"]),"provider_instance_id_or_domain":item["provider"],"limit":PAGE,"offset":max(0,int(offset))}
 def player_call(player_id,command,**args):
     if not player_id or command not in PLAYER_COMMANDS: raise ValueError("Unsupported player command")
