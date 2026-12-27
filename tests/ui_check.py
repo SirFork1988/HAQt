@@ -38,10 +38,15 @@ class UI(unittest.TestCase):
   self.assertEqual(card_report(self.c.configs['authored'])['unsupported'],{'custom:unmapped-card':1})
  def test_portrait(self):
   self.w.current_dashboard='authored';self.w.populate_views()
-  for width,height in [(400,1280),(320,1024),(1280,720)]:
+  for width,height in [(240,480),(320,1024),(400,1280),(640,360),(1280,720),(2560,1080),(3840,2160)]:
    self.w.resize(width,height);self.w.rebuild();QTest.qWait(120)
    self.assertLessEqual(self.w.body.width(),self.w.scroll.viewport().width()+1)
    self.assertGreaterEqual(min(b.minimumHeight() for b in self.w.body.findChildren(QPushButton)),48)
+ def test_theme_preserves_controls(self):
+  self.w.current_dashboard='authored';self.w.populate_views();self.w.rebuild()
+  self.w.apply_theme({'primary':'#1266aa','background':'#101010','text':'#ffffee'},remember=False)
+  self.assertIn('#1266aa',self.w.styleSheet());self.assertEqual(self.c.calls,[])
+  self.assertTrue(any(x.text()=='Turn demo on' for x in self.w.body.findChildren(QPushButton)))
  def test_light(self):
   p=NativeLight(self.w,'light.demo');p.color.setChecked(True);p.rgb.setText('#123456');p.b.setValue(35);p.apply()
   self.assertEqual(self.c.calls[-1],('light','turn_on',{'entity_id':'light.demo','brightness_pct':35,'rgb_color':[18,52,86]}))

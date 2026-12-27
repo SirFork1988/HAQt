@@ -5,9 +5,10 @@ from PySide6.QtWidgets import QApplication,QDialog,QVBoxLayout,QLabel,QLineEdit,
 from .api import HAClient
 from .model import normalize_url
 from .ui import Window,STYLE
+from .theme import from_palette,stylesheet
 class Setup(QDialog):
  def __init__(self,ha='',ma=''):
-  super().__init__();self.setWindowTitle('HAQt setup');self.setStyleSheet(STYLE);self.resize(540,300)
+  super().__init__();self.setWindowTitle('HAQt setup');self.setStyleSheet(stylesheet(from_palette(QApplication.palette())));self.resize(540,300)
   l=QVBoxLayout(self);l.addWidget(QLabel('Home Assistant server origin'))
   self.ha=QLineEdit(ha);self.ha.setPlaceholderText('https://home-assistant.example:8123');l.addWidget(self.ha)
   self.optional=QCheckBox('Enable the optional Music Assistant station');self.optional.setChecked(bool(ma));l.addWidget(self.optional)
@@ -29,7 +30,7 @@ def main():
  if args.check:
   from .prereqs import main as check
   return check()
- app=QApplication(sys.argv[:1]);app.setApplicationName('HAQt');app.setOrganizationName('HAQt');app.setDesktopFileName('haqt');app.setStyle('Fusion')
+ app=QApplication(sys.argv[:1]);app.setApplicationName('HAQt');app.setOrganizationName('HAQt');app.setDesktopFileName('haqt')
  settings=QSettings('HAQt','Desktop')
  ha=args.ha_url or settings.value('home_assistant_origin','');ma=args.ma_url if args.ma_url is not None else settings.value('music_assistant_origin','')
  if args.configure or not ha:

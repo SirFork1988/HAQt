@@ -9,7 +9,7 @@ class VoiceDialog(QDialog):
  downloaded=Signal(object)
  def __init__(self,parent,client,pipeline):
   super().__init__(parent);self.client=client;self.pipeline=pipeline;self.handler=None;self.subscription=None;self.source=None;self.device=None;self.sent_end=False;self.run_id=None;self.closed=False
-  self.setWindowTitle('LCARS • Voice Assist');self.resize(360,270);self.setModal(True)
+  self.setWindowTitle('HAQt · Voice Assist');self.resize(360,270);self.setModal(True)
   l=QVBoxLayout(self);self.status=QLabel('Microphone activates only when you press START.');self.status.setWordWrap(True);l.addWidget(self.status)
   self.transcript=QLabel('');self.transcript.setWordWrap(True);self.transcript.setTextFormat(__import__('PySide6').QtCore.Qt.TextFormat.PlainText);l.addWidget(self.transcript)
   self.start_btn=QPushButton('START MICROPHONE');self.end_btn=QPushButton('FINISH SPEAKING');self.end_btn.setEnabled(False)

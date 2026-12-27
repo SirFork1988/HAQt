@@ -1,23 +1,14 @@
 """Native Qt Widgets renderer. All actions are explicit and mapped by card type."""
 import json,math,threading,hashlib
 from urllib.parse import urljoin
-from PySide6.QtCore import Qt,QTimer,Signal,QUrl,QSize,QRect,QTime,QDateTime,QSettings
+from PySide6.QtCore import Qt,QTimer,Signal,QUrl,QSize,QRect,QTime,QDateTime,QSettings,QEvent
 from PySide6.QtGui import QColor,QPainter,QDesktopServices
 from PySide6.QtWidgets import (QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QLabel,QPushButton,QComboBox,QScrollArea,QFrame,QDialog,QSlider,QRadioButton,QButtonGroup,QLineEdit,QDoubleSpinBox,QTimeEdit,QDateTimeEdit,QTextBrowser,QMessageBox,QSizePolicy,QToolButton,QInputDialog,QFileDialog,QProgressBar,QStylePainter,QStyleOptionButton,QStyle,QGroupBox,QTextEdit,QScroller)
 from .model import *
 from .inspector import inspect_card_source,draft_adapter,fetch_resource
-STYLE="""
-QWidget{background:#0b0810;color:#f7edf7;font-size:13px;font-family:'Noto Sans';}
-QMainWindow,QScrollArea{background:#08060a;border:0;}
-QLabel{background:transparent;}QLabel#title{font-size:28px;font-weight:900;color:#ffbf83;}QLabel#small{font-size:11px;color:#baacca;}QLabel#heading{font-size:17px;color:#c6a7f6;font-weight:800;}QLabel#state{color:#ffbc80;font-weight:800;}
-QPushButton,QToolButton{background:#c6a7f6;color:#180d1b;border:0;border-radius:24px;padding:8px 12px;font-weight:800;min-height:36px;}
-QPushButton:disabled,QToolButton:disabled{background:#34283b;color:#8c8197;}QPushButton:hover{background:#e0c9ff;}
-QPushButton[amber="true"]{background:#ffb666;}QPushButton[blue="true"]{background:#98b0ed;}QPushButton[active="true"]{background:#fff1d5;border:2px solid #ffb666;}
-QFrame#panel{background:#1b1424;border:1px solid #503b61;border-left:5px solid #c6a7f6;border-radius:14px;}
-QComboBox,QLineEdit,QDoubleSpinBox,QTimeEdit,QDateTimeEdit{background:#2f223d;border:1px solid #73578c;border-radius:9px;color:#fff;min-height:38px;padding:5px 8px;}
-QComboBox QAbstractItemView{background:#201629;color:#fff;}QSlider::groove:horizontal{height:12px;background:#513c63;border-radius:6px;}QSlider::sub-page:horizontal{background:#ffb666;border-radius:6px;}QSlider::handle:horizontal{background:#f8eafa;height:30px;width:30px;border-radius:15px;margin:-10px 0;}
-QTextBrowser,QTextEdit{background:#17101f;border:1px solid #513967;color:#f8eef9;}QScrollBar:vertical{width:11px;background:#17101f;}QScrollBar::handle:vertical{background:#83689c;border-radius:5px;}QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}QRadioButton{min-height:48px;}
-"""
+from .theme import normalize_theme,from_palette,stylesheet,column_count,contrast
+from PySide6.QtWidgets import QApplication,QBoxLayout,QMenu
+STYLE=stylesheet(normalize_theme())
 def label(text='',kind=None):
  w=QLabel(str(text));w.setTextFormat(Qt.TextFormat.PlainText);w.setWordWrap(True)
  if kind:w.setObjectName(kind)
@@ -29,11 +20,9 @@ def panel(title=None):
  if title:l.addWidget(label(title,'heading'))
  return w,l
 class Band(QWidget):
- def __init__(self,parent=None):super().__init__(parent);self.setFixedHeight(9);self.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
+ def __init__(self,parent=None):super().__init__(parent);self.setFixedHeight(2);self.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
  def paintEvent(self,_):
-  p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing);p.setPen(Qt.PenStyle.NoPen);x=0;w=max(1,self.width()-12)
-  for i,(color,frac) in enumerate((('#ffb666',.43),('#c6a7f6',.22),('#98b0ed',.22),('#ef8c94',.13))):
-   e=self.width() if i==3 else x+round(w*frac);p.setBrush(QColor(color));p.drawRoundedRect(QRect(x,0,max(1,e-x),9),4,4);x=e+4
+  p=QPainter(self);p.fillRect(self.rect(),self.palette().color(self.palette().ColorRole.Mid))
 class WrapButton(QPushButton):
  def minimumSizeHint(self):return QSize(65,max(48,super().minimumSizeHint().height()))
  def sizeHint(self):
@@ -41,7 +30,10 @@ class WrapButton(QPushButton):
  def hasHeightForWidth(self):return True
  def heightForWidth(self,w):return max(self.minimumHeight(),self.fontMetrics().boundingRect(QRect(0,0,max(1,w-22),200),int(Qt.TextFlag.TextWordWrap),self.text()).height()+18)
  def paintEvent(self,e):
-  opt=QStyleOptionButton();self.initStyleOption(opt);opt.text='';p=QStylePainter(self);p.drawControl(QStyle.ControlElement.CE_PushButton,opt);p.setPen(QColor('#180d1b' if self.isEnabled() else '#8c8197'));p.drawText(self.rect().adjusted(10,4,-10,-4),int(Qt.AlignmentFlag.AlignCenter|Qt.TextFlag.TextWordWrap),self.text())
+  opt=QStyleOptionButton();self.initStyleOption(opt);opt.text='';p=QStylePainter(self);p.drawControl(QStyle.ControlElement.CE_PushButton,opt);theme=getattr(self.window(),'visual_theme',None) or from_palette(self.palette());role='muted' if not self.isEnabled() else 'text';ink=theme[role]
+  if self.isEnabled() and (self.property('active') or self.property('blue')):ink=contrast(theme['primary'])
+  elif self.isEnabled() and self.property('amber'):ink=contrast(theme['accent'])
+  p.setPen(QColor(ink));p.drawText(self.rect().adjusted(10,4,-10,-4),int(Qt.AlignmentFlag.AlignCenter|Qt.TextFlag.TextWordWrap),self.text())
 def button(text,fn=None,accent=None):
  w=WrapButton(str(text));w.setMinimumHeight(48);w.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred)
  if accent:w.setProperty(accent,True)
@@ -54,7 +46,7 @@ def state(st):return str(st.get('state','unknown'))
 def available(st):return state(st) not in ('unknown','unavailable')
 class NativeLight(QDialog):
  def __init__(self,parent,e):
-  super().__init__(parent);self.owner=parent;self.e=e;self.setWindowTitle(parent.friendly(e));self.setModal(True);self.resize(min(460,max(300,parent.width()-20)),min(720,parent.height()-30))
+  super().__init__(parent);self.owner=parent;self.e=e;self.setWindowTitle(parent.friendly(e));self.setModal(True);self.resize(min(460,max(220,parent.width()-20)),min(720,max(280,parent.height()-30)))
   outer=QVBoxLayout(self);sc=QScrollArea();sc.setWidgetResizable(True);w,l=col(12);sc.setWidget(w);outer.addWidget(sc)
   attrs=a(parent.st(e));supported=attrs.get('supported_color_modes',[]) or []
   l.addWidget(label(parent.friendly(e).upper(),'heading'));l.addWidget(Band())
@@ -165,26 +157,38 @@ class Window(QMainWindow):
   try:self.adapters=json.loads(str(self.settings.value(self.adapter_key,'{}')))
   except (ValueError,TypeError):pass
   self.current_dashboard=None;self.current_view=0;self.bindings={};self.mutating=[];self.templates=[];self.pending=set();self.narrow=False;self.rendering=False
-  self.setWindowTitle('HAQt · Native dashboard');self.setStyleSheet(STYLE);self.resize(1120,720);self.setMinimumSize(300,460)
+  self.setWindowTitle('HAQt · Native dashboard');self.resize(1120,720);self.setMinimumSize(220,300)
+  self.appearance_settings=QSettings('HAQt','Appearance');self.system_theme=from_palette(QApplication.palette());self.visual_theme=self.system_theme;self.server_themes={};self.theme_requested=False;self.layout_columns=1
+  try:
+   saved=json.loads(str(self.appearance_settings.value('palette','{}')))
+   self.visual_theme=normalize_theme(saved,base=self.system_theme)
+  except (TypeError,ValueError):pass
+  self.setStyleSheet(stylesheet(self.visual_theme))
   root,layout=col(8);self.setCentralWidget(root);self.root_layout=layout
-  top=QHBoxLayout();top.addWidget(label('HAQt','title'));self.status=label('Connecting…','small');top.addWidget(self.status,1)
+  top=QHBoxLayout();self.top_row=top;top.addWidget(label('HAQt','title'));self.status=label('Connecting…','small');top.addWidget(self.status,1)
   self.login=button('Sign in',client.begin_login,'amber');top.addWidget(self.login);layout.addLayout(top);layout.addWidget(Band())
-  nav=QHBoxLayout();self.dash=QComboBox();self.view=QComboBox();self.dash.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon);self.dash.setMinimumContentsLength(5);self.view.setMinimumContentsLength(4)
+  nav=QHBoxLayout();self.nav_row=nav;self.dash=QComboBox();self.view=QComboBox();self.dash.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon);self.dash.setMinimumContentsLength(5);self.view.setMinimumContentsLength(4)
   nav.addWidget(self.dash,1);nav.addWidget(self.view,1);layout.addLayout(nav);self.dash.activated.connect(self.pick_dashboard);self.view.activated.connect(self.pick_view)
-  actions=QHBoxLayout();actions.addWidget(button('Compatibility',self.compat,'blue'));actions.addWidget(button('Inspect custom',lambda:InspectorDialog(self).exec(),'blue'));actions.addWidget(button('Web ↗',lambda:self.open_view(),'amber'))
-  if music_server:actions.addWidget(button('Music Assistant',self.open_music,'amber'))
+  actions=QHBoxLayout();self.actions_row=actions
+  self.tools_button=QToolButton();self.tools_button.setText('Tools & appearance');self.tools_button.setMinimumHeight(48);self.tools_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred);self.tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+  menu=QMenu(self.tools_button);menu.addAction('Appearance',self.appearance);menu.addAction('Compatibility',self.compat);menu.addAction('Inspect custom',lambda:InspectorDialog(self).exec());menu.addAction('Open original web view',self.open_view)
+  self.tools_button.setMenu(menu);self.tools_menu=menu;actions.addWidget(self.tools_button,1)
+  if music_server:actions.addWidget(button('Music Assistant',self.open_music,'amber'),1)
   layout.addLayout(actions);self.notice=label('','small');self.notice.hide();layout.addWidget(self.notice)
-  self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);QScroller.grabGesture(self.scroll.viewport(),QScroller.ScrollerGestureType.TouchGesture);layout.addWidget(self.scroll,1);layout.addWidget(Band())
+  self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.viewport().installEventFilter(self);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);QScroller.grabGesture(self.scroll.viewport(),QScroller.ScrollerGestureType.TouchGesture);layout.addWidget(self.scroll,1);layout.addWidget(Band())
   self.update_timer=QTimer(self);self.update_timer.setSingleShot(True);self.update_timer.timeout.connect(self.flush);self.reflow_timer=QTimer(self);self.reflow_timer.setSingleShot(True);self.reflow_timer.timeout.connect(self.reflow)
   client.connection.connect(self.on_connection);client.snapshot.connect(self.refresh);client.configs_changed.connect(self.configs_changed);client.state_changed.connect(self.state_change);client.error.connect(self.note)
-  self.configs_changed()
+  self.configs_changed();self.reflow()
  def save_adapters(self):self.settings.setValue(self.adapter_key,json.dumps(self.adapters))
  def st(self,e):return self.client.states.get(e,{})
  def friendly(self,e):return str(a(self.st(e)).get('friendly_name') or e.split('.')[-1].replace('_',' ').title())
  def note(self,x):self.notice.setText(str(x));self.notice.setVisible(bool(x))
  def on_connection(self,on,message):
   self.status.setText(message);self.login.setVisible(not on);self.refresh()
-  if on:self.rebuild()
+  if on:
+   self.rebuild()
+   if not self.theme_requested and hasattr(self.client,'authenticated'):
+    self.theme_requested=True;self.client.request({'type':'frontend/get_themes'},self.load_themes)
  def configs_changed(self):
   self.dash.blockSignals(True);self.dash.clear()
   idx=getattr(self.client,'dashboard_index',{}) or {}
@@ -210,9 +214,50 @@ class Window(QMainWindow):
    view=self.current();path='/'+str(self.current_dashboard or 'lovelace')+'/'+str(view.get('path',self.current_view))
   url=urljoin(self.client.base+'/',path)
   if url.startswith(('https://','http://')):QDesktopServices.openUrl(QUrl(url))
+ def load_themes(self,result,error):
+  if not error and isinstance(result,dict) and isinstance(result.get('themes'),dict):self.server_themes=result['themes']
+ def apply_theme(self,theme,remember=True):
+  self.visual_theme=normalize_theme(theme,base=self.system_theme);self.setStyleSheet(stylesheet(self.visual_theme))
+  if self.music:self.music.setStyleSheet(stylesheet(self.visual_theme,media=True))
+  if remember:self.appearance_settings.setValue('palette',json.dumps(self.visual_theme))
+  self.reflow()
+ def appearance(self):
+  options=['System appearance','Light','Dark','Import a theme JSON…']+['Home Assistant: '+str(k) for k in sorted(self.server_themes)]
+  choice,ok=QInputDialog.getItem(self,'Appearance','Select visual style:',options,0,False)
+  if not ok:return
+  try:
+   if choice=='System appearance':
+    self.appearance_settings.remove('palette');self.apply_theme(self.system_theme,remember=False)
+   elif choice=='Light':self.apply_theme(normalize_theme())
+   elif choice=='Dark':self.apply_theme(normalize_theme(mode='dark'))
+   elif choice=='Import a theme JSON…':
+    file,_=QFileDialog.getOpenFileName(self,'Select a palette / Home Assistant theme JSON','','JSON (*.json)')
+    if not file:return
+    from pathlib import Path
+    p=Path(file)
+    if p.stat().st_size>65536:raise ValueError('Theme exceeds 64 KiB')
+    raw=json.loads(p.read_text())
+    self.apply_theme(normalize_theme(raw,mode='dark' if QColor(self.system_theme['background']).lightness()<128 else 'light',base=self.system_theme))
+   else:
+    raw=self.server_themes[choice.removeprefix('Home Assistant: ')]
+    if not isinstance(raw,dict):raise ValueError('Theme is not a palette')
+    mode='dark' if QColor(self.system_theme['background']).lightness()<128 else 'light'
+    self.apply_theme(normalize_theme(raw,mode=mode,base=self.system_theme))
+  except (OSError,ValueError,TypeError) as exc:QMessageBox.warning(self,'Theme not applied',str(exc)[:200])
  def reflow(self):
   narrow=self.width()<600
-  if narrow!=self.narrow:self.narrow=narrow;self.rebuild()
+  columns=column_count(self.width(),max(220,self.visual_theme['font_size']*16))
+  self.top_row.setDirection(QBoxLayout.Direction.TopToBottom if self.width()<300 else QBoxLayout.Direction.LeftToRight)
+  self.nav_row.setDirection(QBoxLayout.Direction.TopToBottom if self.width()<310 else QBoxLayout.Direction.LeftToRight)
+  self.actions_row.setDirection(QBoxLayout.Direction.TopToBottom if self.width()<360 else QBoxLayout.Direction.LeftToRight)
+  if narrow!=self.narrow or columns!=self.layout_columns:
+   self.narrow=narrow;self.layout_columns=columns
+   if not (self.music and self.music.isVisible()):self.rebuild()
+ def eventFilter(self,obj,event):
+  if hasattr(self,'scroll') and obj is self.scroll.viewport() and event.type()==QEvent.Type.Resize:
+   if hasattr(self,'body'):
+    self.body.setMaximumWidth(max(1,event.size().width()))
+  return super().eventFilter(obj,event)
  def resizeEvent(self,e):
   super().resizeEvent(e)
   if hasattr(self,'reflow_timer'):self.reflow_timer.start(120)
@@ -256,7 +301,7 @@ class Window(QMainWindow):
    if self.music:self.music.hide()
    self.scroll.show();old=self.scroll.takeWidget()
    if old:old.deleteLater()
-   body,l=col();self.body=body;self.scroll.setWidget(body);view=self.current()
+   body,l=col();self.body=body;body.setMaximumWidth(max(1,self.scroll.viewport().width()));self.scroll.setWidget(body);view=self.current()
    self.narrow=self.width()<600
    l.addWidget(label(view.get('title') or 'Overview','title'));l.addWidget(Band())
    if not view or not iter_view_cards(view):
@@ -275,11 +320,11 @@ class Window(QMainWindow):
       l.addWidget(p)
    else:
     cards=iter_view_cards(view)
-    if view.get('type')=='panel' or self.narrow or len(cards)==1:
-     for card in cards:l.addWidget(self.card(card))
+    if view.get('type')=='panel' or self.layout_columns==1 or len(cards)==1:
+     for card in cards:l.addWidget(self.card(card,max(180,self.scroll.viewport().width()-16)))
     else:
-     grid=QGridLayout();cols=3 if self.width()>1100 else 2
-     for i,card in enumerate(cards):grid.addWidget(self.card(card),i//cols,i%cols,Qt.AlignmentFlag.AlignTop);grid.setColumnStretch(i%cols,1)
+     grid=QGridLayout();cols=min(len(cards),self.layout_columns)
+     for i,card in enumerate(cards):grid.addWidget(self.card(card,max(160,(self.scroll.viewport().width()-20)//cols)),i//cols,i%cols,Qt.AlignmentFlag.AlignTop);grid.setColumnStretch(i%cols,1)
      l.addLayout(grid)
    l.addStretch(1);self.refresh()
   finally:self.rendering=False
@@ -287,7 +332,7 @@ class Window(QMainWindow):
   if self.music is None:
    try:
     from music_native import create_embedded
-    self.music=create_embedded(parent=self.centralWidget(),server=self.music_server);self.root_layout.insertWidget(self.root_layout.indexOf(self.scroll)+1,self.music,1)
+    self.music=create_embedded(parent=self.centralWidget(),server=self.music_server);self.music.setStyleSheet(stylesheet(self.visual_theme,media=True));self.root_layout.insertWidget(self.root_layout.indexOf(self.scroll)+1,self.music,1)
    except Exception:self.note('Optional Music Assistant package could not be loaded');return
   self.scroll.hide();self.music.show()
   self.notice.setText('Use the dashboard and view selectors to return to Home Assistant.');self.notice.show()
@@ -304,7 +349,8 @@ class Window(QMainWindow):
      l.addWidget(self.mut(button('Reviewed: '+action['domain']+'.'+action['service'],reviewed,'amber')))
    l.addWidget(button('Inspect custom card',lambda:InspectorDialog(self,t).exec(),'blue'))
   l.addWidget(button('Open original view ↗',self.open_view));return w
- def card(self,c):
+ def card(self,c,width_hint=None):
+  width_hint=max(150,width_hint or self.scroll.viewport().width()-16)
   if not isinstance(c,dict):return label('Unsupported card','small')
   t=c.get('type');title=c.get('title') or c.get('name')
   if t in ('grid','vertical-stack','horizontal-stack','glance'):
@@ -312,9 +358,9 @@ class Window(QMainWindow):
    if title:l.addWidget(label(title,'heading'))
    children=c.get('cards',[]) if t!='glance' else [{'type':'entity','entity':x if isinstance(x,str) else x.get('entity',''),'name':x.get('name') if isinstance(x,dict) else None} for x in c.get('entities',[])]
    cols=1 if t=='vertical-stack' else max(1,int(c.get('columns') or (len(children) if t=='horizontal-stack' else 3)))
-   cols=min(cols,2 if self.narrow else 5)
+   cols=min(cols,max(1,column_count(width_hint,max(200,self.visual_theme['font_size']*14))))
    g=QGridLayout()
-   for i,ch in enumerate(children):g.addWidget(self.card(ch),i//cols,i%cols)
+   for i,ch in enumerate(children):g.addWidget(self.card(ch,max(150,(width_hint-12)//cols)),i//cols,i%cols);g.setColumnStretch(i%cols,1)
    l.addLayout(g);return w
   if t=='heading':return label(c.get('heading',title or ''),'heading')
   if t=='empty':return QWidget()
@@ -353,7 +399,7 @@ class Window(QMainWindow):
    else:apply(content)
    return w
   if t=='conditional':
-   w,l=col();l.addWidget(self.card(c.get('card',{})))
+   w,l=col();l.addWidget(self.card(c.get('card',{}),width_hint))
    def update():w.setVisible(all(condition_true(co,self.client.states) for co in c.get('conditions',[])))
    for co in c.get('conditions',[]):
     if co.get('entity'):self.bind(co['entity'],update)

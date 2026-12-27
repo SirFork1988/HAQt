@@ -87,10 +87,45 @@ by the desktop compositor rather than the browser.
 | Custom cards | Inspects explicitly chosen local resources, proposes mappings, and lets users review supported actions. |
 | Music Assistant (optional) | Adds a music station within the same application without requiring a second browser process. |
 
-The current alpha uses its own built-in native styling. It maps supported
-dashboard structure and behavior, not arbitrary CSS or exact browser-rendered
-appearance. Future adapters can extend coverage without replacing the user's
-server configuration.
+HAQt defaults to your desktop's own color palette. Use **Tools & appearance →
+Appearance** to select system, light, dark, an available Home Assistant theme,
+or import your own JSON palette. Home Assistant theme availability depends on
+the server API; literal supported theme tokens are mapped to the native
+interface. Both stations use the same palette. Changes are local to HAQt and
+do not modify your server or execute dashboard CSS.
+
+The layout adapts to the available logical width, from compact phone-sized
+windows and portrait touch displays through ordinary desktop and ultrawide
+displays. Narrow views use fewer columns and larger touch targets; wide views
+use the available width for additional columns. Vertical scrolling preserves
+access to controls when the available height is limited. Screen scaling
+continues to be handled by Qt and the OS.
+
+Import a JSON palette with literal color values, optional font size (10–24
+pixels) and widget corner radius (0–32 pixels), and optional installed font family, for example:
+
+```json
+{
+  "primary": "#146ea8",
+  "accent": "#1f7a59",
+  "background": "#15191f",
+  "card": "#232a31",
+  "text": "#f0f3f5",
+  "muted": "#b8c3ce",
+  "border": "#56636f",
+  "control": "#303a44",
+  "font_size": 14,
+  "font_family": "Noto Sans",
+  "radius": 10
+}
+```
+
+Home Assistant's equivalent color keys, such as `primary-color`,
+`primary-background-color`, `primary-text-color` and `card-background-color`,
+and light/dark mode overrides are supported, as are bounded color variable
+references and literal RGB colors. Arbitrary CSS, JavaScript, remote font downloads,
+animation rules and exact browser-rendered styling are not automatically
+converted. Unsupported styling remains available in the original web client.
 
 ## Dashboard compatibility
 

@@ -9,74 +9,13 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButt
     QAbstractItemView,QHBoxLayout,QVBoxLayout,QGridLayout,QSplitter,QComboBox,QSlider,QDialog,QDialogButtonBox,QFormLayout,
     QCheckBox,QMessageBox,QFrame,QTabWidget,QSizePolicy,QInputDialog,QListWidgetItem,QScrollArea,QBoxLayout,QStyledItemDelegate,QStyle,QScroller)
 from .ma_api import *
-STYLE="""
-QWidget { color: #eee8f4; background:#100e17; font-family:'Noto Sans'; font-size:13px; }
-QMainWindow { background:#100e17; }
-QLabel {background: transparent;}
-QLabel#brand { color:#ffb86b; font-size:24px; font-weight:800; letter-spacing:1px; }
-QLabel#section { color:#fbdbb0; font-size:24px; font-weight:800; }
-QLabel#meta { color:#aaa3b2; }
-QLabel#track { color:#fff3df; font-size:17px; font-weight:700; }
-QLabel#caps { color:#b9b5ff; font-size:11px; font-weight:700; }
-QFrame#side { background:#1c1825; border:2px solid #a992c6; border-top:5px solid #d0a4ec; border-radius:15px; }
-QFrame#bar { background:#1a1722; border:2px solid #dba06e; border-radius:15px; }
-QPushButton { background:#31283f; border:1px solid #ad92cf; border-radius:16px; padding:7px 13px; font-weight:600; min-height:24px; }
-QPushButton:hover { background:#493b56; border-color:#b7a8dc; }
-QPushButton:pressed { background:#5b4d69; }
-QPushButton:checked { background:#ad91d0; color:#15121a; border-color:#ad91d0; }
-QPushButton:disabled { background:#25212b; color:#716978; border-color:#342e3d; }
-QPushButton#primary { background:#ffb86b; color:#211521; border:none; font-weight:800; }
-QPushButton#primary:hover { background:#ffce98; }
-QPushButton#primary:disabled { background:#4d4145; color:#91817e; }
-QLineEdit,QComboBox { background:#272330; border:1px solid #51475d; border-radius:8px; padding:7px 10px; min-height:24px; }
-QComboBox::drop-down { width:28px; border:0; }
-QComboBox QAbstractItemView { background:#272330; selection-background-color:#705381; }
-QListWidget { background:#201d26; border:none; outline:0; padding:3px; }
-QListWidget::item { padding:11px 10px; border-radius:12px; margin:2px 0; font-weight:700; }
-QListWidget::item:selected { background:#ffc77f; color:#140d1a; font-weight:800; }
-QListWidget::item:hover:!selected { background:#f1bfdf; color:#130e18; }
-QTableView { border:1px solid #9382be; border-radius:9px; background:#201d26; alternate-background-color:#25212c; gridline-color:#332c3d; selection-background-color:#654b7d; selection-color:white; outline:0; }
-QHeaderView::section { background:#a9a9e8; color:#201731; padding:7px; border:none; font-weight:700; }
-QTableView::item { padding:6px; }
-QSlider::groove:horizontal { height:5px; border-radius:2px; background:#49404f; }
-QSlider::sub-page:horizontal { background:#e6ac70; border-radius:2px; }
-QSlider::handle:horizontal { width:17px; margin:-6px 0; border-radius:8px; background:#ffba78; }
-QScrollBar:vertical { background:#211e28; width:9px; }
-QScrollBar::handle:vertical { min-height:25px; border-radius:4px; background:#6b5c7b; }
-QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical { height:0; }
-QSplitter::handle { background:#322a3e; width:3px; }
-QCheckBox { spacing:9px; }
-QTabWidget::pane { border:1px solid #403647; border-radius:6px; }
-QTabBar::tab { padding:10px 14px; background:#30283b; }
-QTabBar::tab:selected { background:#624b7a; }
-"""
-LCARS_COLORS=["#ffbd72","#bda2e2","#9eaff1","#ee8ca5","#f5b67d","#bba8df","#82b4e5","#f2a486"]
-class LCARSBar(QWidget):
+from haqt.theme import normalize_theme,stylesheet,from_palette
+STYLE=stylesheet(normalize_theme(),media=True)
+class Separator(QWidget):
     def __init__(self,footer=False):
-        super().__init__();self.footer=footer;self.setFixedHeight(13 if footer else 27)
+        super().__init__();self.setFixedHeight(2)
     def paintEvent(self,_):
-        p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w,h=self.width(),self.height();gap=5
-        weights=[.18,.08,.06,.28,.12,.28] if not self.footer else [.36,.12,.18,.07,.27]
-        colors=["#ffbc70","#eb859c","#9fa9e9","#c5a3ea","#f5ad76","#8b9be5"] if not self.footer else ["#a8a3e9","#df9ce1","#ffbd73","#eb94a8","#c09fe2"]
-        x=0
-        for i,(ratio,color) in enumerate(zip(weights,colors)):
-            width=max(1,(w-gap*(len(weights)-1))*ratio)
-            p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(color));p.drawRoundedRect(QRectF(x,0,width,h),h/2 if i in (0,len(weights)-1) else 3,h/2 if i in (0,len(weights)-1) else 3)
-            if not self.footer and width>max(90, len(["LCARS • AUDIO","01","02","MEDIA OPERATIONS","47-09","STARFLEET INTERFACE"][i])*6+12):
-                p.setPen(QColor("#1a1122"));f=QFont("Noto Sans",8);f.setBold(True);p.setFont(f)
-                p.drawText(QRectF(x+8,0,width-16,h),Qt.AlignmentFlag.AlignCenter, ["LCARS • AUDIO","01","02","MEDIA OPERATIONS","47-09","STARFLEET INTERFACE"][i])
-            x+=width+gap
-        p.end()
-class StationDelegate(QStyledItemDelegate):
-    def paint(self,painter,option,index):
-        painter.save();painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r=QRectF(option.rect.adjusted(2,2,-2,-2))
-        chosen=bool(option.state & QStyle.StateFlag.State_Selected)
-        painter.setPen(Qt.PenStyle.NoPen);painter.setBrush(QColor("#ffc77f" if chosen else LCARS_COLORS[index.row()%len(LCARS_COLORS)]));painter.drawRoundedRect(r,12,12)
-        painter.setPen(QColor("#170f1f"));f=option.font;f.setBold(chosen);painter.setFont(f)
-        painter.drawText(r.adjusted(10,0,-4,0),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,str(index.data()))
-        painter.restore()
+        p=QPainter(self);p.fillRect(self.rect(),self.palette().color(self.palette().ColorRole.Mid))
 PAGES=["Playlists","Artists","Albums","Tracks","Favorites","Radio","AI Radio","Search","Recently played","Settings"]
 QUEUE_PAGE=150
 def button(name,callback=None,primary=False):
@@ -172,15 +111,15 @@ class Main(QMainWindow):
     def build(self):
         root=QWidget();self.root=root;root.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Ignored);self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setFrameShape(QFrame.Shape.NoFrame);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.scroll.setWidget(root);self.setCentralWidget(self.scroll);QScroller.grabGesture(self.scroll.viewport(),QScroller.ScrollerGestureType.TouchGesture);v=QVBoxLayout(root);self.root_layout=v;v.setContentsMargins(15,13,15,12);v.setSpacing(10)
         top=QHBoxLayout();self.top_row=top;title=label("MUSIC ASSISTANT","brand");top.addWidget(title)
-        self.tagline=label("LCARS  •  NATIVE  •  DIRECT API","caps");top.addWidget(self.tagline);top.addStretch(1)
+        self.tagline=label("Native music controls","caps");top.addWidget(self.tagline);top.addStretch(1)
         self.status=label("Not connected","meta");top.addWidget(self.status)
-        self.signin=button("Connect / setup",self.retry_login);top.addWidget(self.signin);v.addLayout(top);v.addWidget(LCARSBar());self.touch_nav=QComboBox();self.touch_nav.addItems(PAGES);self.touch_nav.hide();v.addWidget(self.touch_nav)
+        self.signin=button("Connect / setup",self.retry_login);top.addWidget(self.signin);v.addLayout(top);v.addWidget(Separator());self.touch_nav=QComboBox();self.touch_nav.addItems(PAGES);self.touch_nav.hide();v.addWidget(self.touch_nav)
         split=QSplitter(Qt.Orientation.Horizontal);v.addWidget(split,1);self.split=split
         side=QFrame();self.side=side;side.setObjectName("side");sv=QVBoxLayout(side);sv.setContentsMargins(9,11,9,9);sv.addWidget(label("LIBRARY","caps"))
         self.nav=QListWidget();
         for i,page in enumerate(PAGES):
-            item=QListWidgetItem(f"{i+1:02}  {page}");item.setData(Qt.ItemDataRole.UserRole,page);item.setBackground(QColor(LCARS_COLORS[i%len(LCARS_COLORS)]));item.setForeground(QColor("#1a1122"));self.nav.addItem(item)
-        self.nav.setItemDelegate(StationDelegate(self.nav));self.nav.setMinimumWidth(135);self.nav.setMaximumWidth(200);sv.addWidget(self.nav,1);self.nav.setCurrentRow(0)
+            item=QListWidgetItem(f"{i+1:02}  {page}");item.setData(Qt.ItemDataRole.UserRole,page);self.nav.addItem(item)
+        self.nav.setMinimumWidth(135);self.nav.setMaximumWidth(200);sv.addWidget(self.nav,1);self.nav.setCurrentRow(0)
         sv.addWidget(label("OUTPUT: server-managed","meta"));split.addWidget(side)
         library=QWidget();self.library_widget=library;lv=QVBoxLayout(library);lv.setContentsMargins(8,0,8,0);lv.setSpacing(8)
         head=QHBoxLayout();self.back=button("← Back",self.back_page);self.back.hide();head.addWidget(self.back)
@@ -216,7 +155,7 @@ class Main(QMainWindow):
         self.dj_details=button("Host details",lambda:self.nav.setCurrentRow(PAGES.index("AI Radio")));self.djrow2.addWidget(self.dj_details);rv.addLayout(self.djrow2)
         split.addWidget(right);split.setSizes([163,750,360]);split.setStretchFactor(0,0);split.setStretchFactor(1,1);split.setStretchFactor(2,1);right.setMinimumWidth(245)
         bar=QFrame();self.bar=bar;bar.setObjectName("bar");bv=QVBoxLayout(bar);bv.setContentsMargins(12,9,12,8);bv.setSpacing(7)
-        row=QHBoxLayout();self.playerrow=row;self.art=label("♪");self.art.setAlignment(Qt.AlignmentFlag.AlignCenter);self.art.setFixedSize(54,54);self.art.setStyleSheet("background:#3a3047;color:#ffba78;font-size:26px;border-radius:8px;");row.addWidget(self.art)
+        row=QHBoxLayout();self.playerrow=row;self.art=label("♪");self.art.setAlignment(Qt.AlignmentFlag.AlignCenter);self.art.setFixedSize(54,54);row.addWidget(self.art)
         text=QVBoxLayout();self.track=label("Nothing playing","track");self.track.setWordWrap(True);self.artist=label("Select a player","meta");self.artist.setWordWrap(True);text.addWidget(self.track);text.addWidget(self.artist);row.addLayout(text,3)
         self.previous=button("⏮",lambda:self.control("previous"));self.pause=button("▶ Play",lambda:self.control("play_pause"),True);self.next=button("⏭",lambda:self.control("next"));self.stop=button("■",lambda:self.control("stop"))
         self.transportrow=QHBoxLayout();
@@ -235,7 +174,7 @@ class Main(QMainWindow):
         second.addLayout(self.moderow)
         self.volrow=QHBoxLayout();self.volrow.addWidget(label("Volume","caps"));self.mute=button("Mute",self.toggle_mute);self.mute.setCheckable(True);self.volrow.addWidget(self.mute)
         self.volume=QSlider(Qt.Orientation.Horizontal);self.volume.setRange(0,100);self.volume.setMinimumWidth(85);self.volume.setMaximumWidth(125);self.volrow.addWidget(self.volume)
-        self.volume_num=label("—","meta");self.volrow.addWidget(self.volume_num);second.addLayout(self.volrow);bv.addLayout(second);v.addWidget(bar);v.addWidget(LCARSBar(True))
+        self.volume_num=label("—","meta");self.volrow.addWidget(self.volume_num);second.addLayout(self.volrow);bv.addLayout(second);v.addWidget(bar);v.addWidget(Separator(True))
         self.nav.currentRowChanged.connect(lambda i:(self.touch_nav.setCurrentIndex(i),self.navigate(PAGES[i])) if 0<=i<len(PAGES) else None)
         self.touch_nav.currentIndexChanged.connect(self.nav.setCurrentRow)
         self.search.returnPressed.connect(self.search_now);self.search.textEdited.connect(self.filter_changed)
@@ -606,7 +545,7 @@ def launch_window(w,panel=False):
     w.show();w.raise_();w.activateWindow()
 def main():
     app=QApplication(sys.argv);app.setApplicationName("Music Assistant Native");app.setDesktopFileName("haqt-music");app.setOrganizationName("Music Assistant Native")
-    app.setStyle("Fusion");app.setStyleSheet(STYLE)
+    app.setStyleSheet(stylesheet(from_palette(app.palette()),media=True))
     panel="--panel" in sys.argv
     name="haqt-music-native-"+str(os.getuid())
     conn=QLocalSocket();conn.connectToServer(name)
