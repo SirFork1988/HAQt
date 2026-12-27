@@ -1,7 +1,8 @@
-import unittest
+import unittest,os
+os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 from haqt.api import OAuthRequest,service_message,extract_state,HAClient
-from PySide6.QtCore import QCoreApplication
-app=QCoreApplication.instance() or QCoreApplication([])
+from PySide6.QtWidgets import QApplication
+app=QApplication.instance() or QApplication([])
 class API(unittest.TestCase):
  def test_no_action_disconnected(self):
   with self.assertRaises(ValueError):service_message(False,'light','turn_on',{'entity_id':'light.example'})

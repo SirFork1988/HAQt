@@ -66,4 +66,48 @@ class TestUi(unittest.TestCase):
         self.w.nav.setCurrentRow(PAGES.index("AI Radio"));self.assertEqual(self.w.library_model.rowCount(),2)
         self.w.host_combo.setCurrentIndex(1);self.w.apply_dj()
         self.assertIn(("ai_radio/queue_dj/set",{"queue_id":"bed","host_id":"host"}),self.api.commands)
+    def test_back_restores_nested_search_state(self):
+        w=self.w
+        album={"name":"Mock Album","media_type":"album","item_id":"album-1","provider":"library","uri":"library://album/album-1"}
+        artist={"name":"Mock Artist","media_type":"artist","item_id":"artist-1","provider":"library","uri":"library://artist/artist-1"}
+        original_call=self.api.call
+        def fixture_call(cmd,args=None,done=None,failed=None):
+            if cmd in ("music/search","music/artists/artist_tracks","music/albums/album_tracks"):
+                self.api.commands.append((cmd,args))
+                if cmd=="music/search":done({"artists":[artist],"albums":[album]})
+                elif cmd=="music/artists/artist_tracks":done([album])
+                else:done([])
+                return "mock-navigation"
+            return original_call(cmd,args,done,failed)
+        self.api.call=fixture_call
+        w.nav.setCurrentRow(PAGES.index("Search"));w.search.setText("retain this term");w.search_now()
+        w.library.selectRow(0);self.assertEqual(w.selected()["item_id"],"artist-1")
+        original_rows=list(w.library_model.rows);w.open_item()
+        self.assertEqual(w.collection["item_id"],"artist-1")
+        self.assertEqual(w.search.text(),"")
+        w.search.setText("album filter");w.offset=100;w.load_library();w.library.selectRow(0)
+        parent_rows=list(w.library_model.rows);self.assertEqual(w.page_label.text(),"Page 2")
+        w.open_item();self.assertEqual(w.collection["item_id"],"album-1")
+        before=len(self.api.commands);w.back_page()
+        self.assertEqual(w.collection["item_id"],"artist-1");self.assertEqual(w.search.text(),"album filter")
+        self.assertEqual(w.offset,100);self.assertEqual(w.page_label.text(),"Page 2")
+        self.assertEqual(w.library_model.rows,parent_rows);self.assertEqual(w.selected()["item_id"],"album-1")
+        self.assertTrue(w.back.isVisible())
+        w.back_page();self.assertIsNone(w.collection);self.assertEqual(w.page,"Search")
+        self.assertEqual(w.search.text(),"retain this term");self.assertEqual(w.library_model.rows,original_rows)
+        self.assertEqual(w.selected()["item_id"],"artist-1");self.assertFalse(w.back.isVisible())
+        self.assertEqual(len(self.api.commands),before)
+        self.assertTrue(all(not c.startswith("players/cmd/") and not c.endswith("play_media") for c,_ in self.api.commands))
+    def test_back_invalidates_late_child_response(self):
+        w=self.w;playlist=w.library_model.rows[0];w.library.selectRow(0)
+        original_rows=list(w.library_model.rows);original_call=self.api.call;pending=[]
+        def delayed(cmd,args=None,done=None,failed=None):
+            if cmd=="music/playlists/playlist_tracks":
+                self.api.commands.append((cmd,args));pending.append(done);return "delayed"
+            return original_call(cmd,args,done,failed)
+        self.api.call=delayed;w.open_item();self.assertEqual(len(pending),1)
+        w.back_page();pending[0]([{"name":"Late result","media_type":"track"}])
+        self.assertEqual(w.library_model.rows,original_rows)
+        self.assertEqual(w.selected()["item_id"],playlist["item_id"])
+        self.assertEqual(w.page,"Playlists");self.assertFalse(w.back.isVisible())
 if __name__=="__main__":unittest.main()

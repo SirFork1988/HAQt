@@ -47,6 +47,21 @@ class UI(unittest.TestCase):
   self.w.apply_theme({'primary':'#1266aa','background':'#101010','text':'#ffffee'},remember=False)
   self.assertIn('#1266aa',self.w.styleSheet());self.assertEqual(self.c.calls,[])
   self.assertTrue(any(x.text()=='Turn demo on' for x in self.w.body.findChildren(QPushButton)))
+ def test_music_inherits_theme(self):
+  from unittest.mock import patch
+  from PySide6.QtWidgets import QWidget
+  self.w.music_server='https://example.invalid'
+  with patch('music_native.create_embedded',return_value=QWidget(self.w)):
+   self.w.open_music()
+  self.w.apply_theme({'primary':'#1266aa','font_size':16,'radius':3},remember=False)
+  self.assertIn('#1266aa',self.w.music.styleSheet())
+  self.assertIn('font-size:16px',self.w.music.styleSheet())
+  self.assertIn('border-radius:3px',self.w.music.styleSheet())
+  self.assertTrue(self.w.music.isVisible());self.assertEqual(self.c.calls,[])
+ def test_failed_card_does_not_break_view(self):
+  bad=self.w.card({'type':'gauge','entity':'sensor.example','min':'bad'})
+  self.assertTrue(any('could not be displayed' in x.text() for x in bad.findChildren(QLabel)))
+  self.assertEqual(self.c.calls,[])
  def test_light(self):
   p=NativeLight(self.w,'light.demo');p.color.setChecked(True);p.rgb.setText('#123456');p.b.setValue(35);p.apply()
   self.assertEqual(self.c.calls[-1],('light','turn_on',{'entity_id':'light.demo','brightness_pct':35,'rgb_color':[18,52,86]}))

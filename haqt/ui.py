@@ -1,5 +1,5 @@
 """Native Qt Widgets renderer. All actions are explicit and mapped by card type."""
-import json,math,threading,hashlib
+import json,math,threading,hashlib,time
 from urllib.parse import urljoin
 from PySide6.QtCore import Qt,QTimer,Signal,QUrl,QSize,QRect,QTime,QDateTime,QSettings,QEvent
 from PySide6.QtGui import QColor,QPainter,QDesktopServices
@@ -152,13 +152,13 @@ This creates a reviewed button only. It does not run the command. Each later use
    from pathlib import Path
    Path(file).write_text(json.dumps(draft_adapter(self.report),indent=2))
 class Window(QMainWindow):
- def __init__(self,client,music_server=None):
-  super().__init__();self.client=client;self.music_server=music_server;self.music=None;self.settings=QSettings('HAQt','Adapters');self.adapter_key=hashlib.sha256(client.base.encode()).hexdigest();self.adapters={}
+ def __init__(self,client,music_server=None,diagnostics=None):
+  super().__init__();self.diag=diagnostics;self.client=client;self.music_server=music_server;self.music=None;self.settings=QSettings('HAQt','Adapters');self.adapter_key=hashlib.sha256(client.base.encode()).hexdigest();self.adapters={}
   try:self.adapters=json.loads(str(self.settings.value(self.adapter_key,'{}')))
   except (ValueError,TypeError):pass
   self.current_dashboard=None;self.current_view=0;self.bindings={};self.mutating=[];self.templates=[];self.pending=set();self.narrow=False;self.rendering=False
   self.setWindowTitle('HAQt · Native dashboard');self.resize(1120,720);self.setMinimumSize(220,300)
-  self.appearance_settings=QSettings('HAQt','Appearance');self.system_theme=from_palette(QApplication.palette());self.visual_theme=self.system_theme;self.server_themes={};self.theme_requested=False;self.layout_columns=1
+  self.appearance_settings=QSettings('HAQt','Appearance');self.system_theme=from_palette(QApplication.palette());self.visual_theme=self.system_theme;self.server_themes={};self.server_defaults={};self.theme_requested=False;self.layout_columns=1;self.follow_server_theme=str(self.appearance_settings.value('source','home-assistant'))=='home-assistant'
   try:
    saved=json.loads(str(self.appearance_settings.value('palette','{}')))
    self.visual_theme=normalize_theme(saved,base=self.system_theme)
@@ -171,7 +171,7 @@ class Window(QMainWindow):
   nav.addWidget(self.dash,1);nav.addWidget(self.view,1);layout.addLayout(nav);self.dash.activated.connect(self.pick_dashboard);self.view.activated.connect(self.pick_view)
   actions=QHBoxLayout();self.actions_row=actions
   self.tools_button=QToolButton();self.tools_button.setText('Tools & appearance');self.tools_button.setMinimumHeight(48);self.tools_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred);self.tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-  menu=QMenu(self.tools_button);menu.addAction('Appearance',self.appearance);menu.addAction('Compatibility',self.compat);menu.addAction('Inspect custom',lambda:InspectorDialog(self).exec());menu.addAction('Open original web view',self.open_view)
+  menu=QMenu(self.tools_button);menu.addAction('Appearance',self.appearance);menu.addAction('Diagnostics / Send Bug Report',self.bug_report);menu.addAction('Export Android dashboard',self.export_android);menu.addAction('Compatibility',self.compat);menu.addAction('Inspect custom',lambda:InspectorDialog(self).exec());menu.addAction('Open original web view',self.open_view)
   self.tools_button.setMenu(menu);self.tools_menu=menu;actions.addWidget(self.tools_button,1)
   if music_server:actions.addWidget(button('Music Assistant',self.open_music,'amber'),1)
   layout.addLayout(actions);self.notice=label('','small');self.notice.hide();layout.addWidget(self.notice)
@@ -185,6 +185,7 @@ class Window(QMainWindow):
  def note(self,x):self.notice.setText(str(x));self.notice.setVisible(bool(x))
  def on_connection(self,on,message):
   self.status.setText(message);self.login.setVisible(not on);self.refresh()
+  if self.diag:self.diag.log_event('connection',connected=bool(on),status='connected' if on else 'disconnected')
   if on:
    self.rebuild()
    if not self.theme_requested and hasattr(self.client,'authenticated'):
@@ -197,15 +198,15 @@ class Window(QMainWindow):
   i=self.dash.findData(self.current_dashboard)
   self.dash.setCurrentIndex(max(0,i));self.dash.blockSignals(False)
   if self.current_dashboard is None:self.current_dashboard=self.dash.currentData()
-  self.populate_views();self.rebuild()
+  self.populate_views();self.rebuild();self.follow_theme()
  def populate_views(self):
   self.view.blockSignals(True);self.view.clear();cfg=self.client.configs.get(self.current_dashboard,{})
   for i,v in enumerate(cfg.get('views',[])):self.view.addItem(str(v.get('title') or v.get('path') or f'View {i+1}'),i)
   if self.view.count()==0:self.view.addItem('Overview',0)
   self.current_view=min(self.current_view,self.view.count()-1);self.view.setCurrentIndex(self.current_view);self.view.blockSignals(False)
  def pick_dashboard(self,_=None):
-  self.current_dashboard=self.dash.currentData();self.current_view=0;self.populate_views();self.rebuild()
- def pick_view(self,i):self.current_view=i;self.rebuild()
+  self.current_dashboard=self.dash.currentData();self.current_view=0;self.populate_views();self.rebuild();self.follow_theme()
+ def pick_view(self,i):self.current_view=i;self.rebuild();self.follow_theme()
  def current(self):
   views=self.client.configs.get(self.current_dashboard,{}).get('views',[])
   return views[self.current_view] if 0<=self.current_view<len(views) else {}
@@ -215,19 +216,33 @@ class Window(QMainWindow):
   url=urljoin(self.client.base+'/',path)
   if url.startswith(('https://','http://')):QDesktopServices.openUrl(QUrl(url))
  def load_themes(self,result,error):
-  if not error and isinstance(result,dict) and isinstance(result.get('themes'),dict):self.server_themes=result['themes']
+  if not error and isinstance(result,dict) and isinstance(result.get('themes'),dict):
+   self.server_themes=result['themes'];self.server_defaults={k:result.get(k) for k in ('default_theme','default_dark_theme')};self.follow_theme()
+ def follow_theme(self):
+  if not self.follow_server_theme:return
+  mode='dark' if QColor(self.system_theme['background']).lightness()<128 else 'light'
+  requested=self.current().get('theme') or (self.server_defaults.get('default_dark_theme') if mode=='dark' else None) or self.server_defaults.get('default_theme')
+  raw=self.server_themes.get(requested,{})
+  if not isinstance(raw,dict):return
+  try:new=normalize_theme(raw,mode=mode,base=self.system_theme)
+  except (ValueError,TypeError):return
+  if new!=self.visual_theme:self.apply_theme(new,remember=False)
+
  def apply_theme(self,theme,remember=True):
   self.visual_theme=normalize_theme(theme,base=self.system_theme);self.setStyleSheet(stylesheet(self.visual_theme))
   if self.music:self.music.setStyleSheet(stylesheet(self.visual_theme,media=True))
-  if remember:self.appearance_settings.setValue('palette',json.dumps(self.visual_theme))
+  if remember:
+   self.follow_server_theme=False;self.appearance_settings.setValue('source','custom');self.appearance_settings.setValue('palette',json.dumps(self.visual_theme))
   self.reflow()
  def appearance(self):
-  options=['System appearance','Light','Dark','Import a theme JSON…']+['Home Assistant: '+str(k) for k in sorted(self.server_themes)]
+  options=['Follow Home Assistant theme','System appearance','Light','Dark','Import a theme JSON…']+['Home Assistant: '+str(k) for k in sorted(self.server_themes)]
   choice,ok=QInputDialog.getItem(self,'Appearance','Select visual style:',options,0,False)
   if not ok:return
   try:
-   if choice=='System appearance':
-    self.appearance_settings.remove('palette');self.apply_theme(self.system_theme,remember=False)
+   if choice=='Follow Home Assistant theme':
+    self.follow_server_theme=True;self.appearance_settings.setValue('source','home-assistant');self.appearance_settings.remove('palette');self.follow_theme()
+   elif choice=='System appearance':
+    self.follow_server_theme=False;self.appearance_settings.setValue('source','system');self.appearance_settings.remove('palette');self.apply_theme(self.system_theme,remember=False)
    elif choice=='Light':self.apply_theme(normalize_theme())
    elif choice=='Dark':self.apply_theme(normalize_theme(mode='dark'))
    elif choice=='Import a theme JSON…':
@@ -244,6 +259,32 @@ class Window(QMainWindow):
     mode='dark' if QColor(self.system_theme['background']).lightness()<128 else 'light'
     self.apply_theme(normalize_theme(raw,mode=mode,base=self.system_theme))
   except (OSError,ValueError,TypeError) as exc:QMessageBox.warning(self,'Theme not applied',str(exc)[:200])
+ def bug_report(self):
+  from .diagnostics import install
+  from .report_dialog import report_dialog
+  if self.diag is None:self.diag=install()
+  report_dialog(self,self.diag,compatibility=aggregate_reports(self.client.configs),renderer={'renderer':'native-qt','columns':self.layout_columns},verbose_changed=lambda v:QSettings('HAQt','Desktop').setValue('diagnostics_verbose',v))
+ def export_android(self):
+  if not self.client.configs:QMessageBox.information(self,'Android export','Connect to Home Assistant and load at least one authored dashboard.');return
+  from haqt_android.exporter import export_dashboard
+  from haqt_android.builder import private_output,validate_manifest
+  name,ok=QInputDialog.getText(self,'Android export','App display name:',text='HAQt')
+  if not ok:return
+  package,ok=QInputDialog.getText(self,'Android export','Unique Android application ID:',text='org.example.haqt')
+  if not ok:return
+  docs={'dashboards':[dict(cfg,id=key,title=self.client.dashboard_index.get(key,{}).get('title',key)) for key,cfg in self.client.configs.items()]}
+  try:
+   manifest,report=export_dashboard(docs,name,package,bool(self.music_server),appearance=self.visual_theme)
+   validate_manifest(manifest)
+   brief='Compatible cards: '+str(sum(report['exported_cards'].values()))+'\nOmitted or unreviewed items: '+str(sum(report['omitted'].values()))+'\n'+json.dumps(report['omitted'],indent=2)+'\nExplicit service actions are disabled until separately reviewed. The export contains personal dashboard layout and entity IDs; keep it private. Continue?'
+   if QMessageBox.question(self,'Review Android export',brief)!=QMessageBox.StandardButton.Yes:return
+   f,_=QFileDialog.getSaveFileName(self,'Save private Android dashboard manifest','haqt-dashboard.json','JSON (*.json)')
+   if not f:return
+   private_output(f,(json.dumps(manifest,indent=2)+'\n').encode())
+   QMessageBox.information(self,'Export saved','Manifest saved privately. Use the HAQt Android builder and your own local signing key to create the APK. No credentials were exported.')
+  except Exception as exc:
+   if self.diag:self.diag.log_exception(exc,'ui')
+   QMessageBox.warning(self,'Android export failed','Could not export supported dashboard cards. Open Compatibility and review the dashboard.')
  def reflow(self):
   narrow=self.width()<600
   columns=column_count(self.width(),max(220,self.visual_theme['font_size']*16))
@@ -294,7 +335,7 @@ class Window(QMainWindow):
   self.client.call(d,s,data or {},callback=done)
  def rebuild(self):
   if self.rendering:return
-  self.rendering=True
+  self.rendering=True;started=time.monotonic();failed=False
   try:
    for i in self.templates:self.client.unsubscribe(i)
    self.templates=[];self.bindings={};self.mutating=[];self.pending.clear()
@@ -327,7 +368,15 @@ class Window(QMainWindow):
      for i,card in enumerate(cards):grid.addWidget(self.card(card,max(160,(self.scroll.viewport().width()-20)//cols)),i//cols,i%cols,Qt.AlignmentFlag.AlignTop);grid.setColumnStretch(i%cols,1)
      l.addLayout(grid)
    l.addStretch(1);self.refresh()
-  finally:self.rendering=False
+  except Exception as exc:
+   failed=True
+   if self.diag:self.diag.log_exception(exc,'render')
+   self.note('Could not render this view. Use original web view or Diagnostics / Send Bug Report.')
+  finally:
+   self.rendering=False
+   if self.diag:
+    self.diag.log_event('render',success=not failed,duration_ms=(time.monotonic()-started)*1000,columns=self.layout_columns,compatibility=aggregate_reports(self.client.configs),detail=not failed)
+    if self.diag.verbose:self.diag.capture_layout(self,compatibility=aggregate_reports(self.client.configs),renderer={'renderer':'native-qt','columns':self.layout_columns})
  def open_music(self):
   if self.music is None:
    try:
@@ -350,6 +399,11 @@ class Window(QMainWindow):
    l.addWidget(button('Inspect custom card',lambda:InspectorDialog(self,t).exec(),'blue'))
   l.addWidget(button('Open original view ↗',self.open_view));return w
  def card(self,c,width_hint=None):
+  try:return self._card_impl(c,width_hint)
+  except Exception as exc:
+   if self.diag:self.diag.log_exception(exc,'render')
+   w,l=panel('Native card not rendered');l.addWidget(label('This card could not be displayed. Other controls remain available.','small'));l.addWidget(button('Open original view',self.open_view));return w
+ def _card_impl(self,c,width_hint=None):
   width_hint=max(150,width_hint or self.scroll.viewport().width()-16)
   if not isinstance(c,dict):return label('Unsupported card','small')
   t=c.get('type');title=c.get('title') or c.get('name')
@@ -527,5 +581,6 @@ class Window(QMainWindow):
    volume.setEnabled(self.client.ready and available(st) and 'volume_level' in attrs)
   self.bind(e,update);return w
  def closeEvent(self,event):
+  if self.diag:self.diag.log_event('shutdown',success=True)
   if self.music and hasattr(self.music,'shutdown'):self.music.shutdown()
   self.client.close();super().closeEvent(event)

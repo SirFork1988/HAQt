@@ -16,3 +16,13 @@ tokens*
 *.log
 *.sqlite*
 screenshots/private/
+
+# Personal Android builds, keys and exported dashboards
+*.apk
+*.jks
+*.keystore
+*.p12
+haqt-dashboard.json
+*dashboard-manifest*.json
+*approved-actions*.json
+local.properties

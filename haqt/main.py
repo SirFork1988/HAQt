@@ -25,13 +25,19 @@ class Setup(QDialog):
   self.accept()
 def main():
  ap=argparse.ArgumentParser(description='HAQt native desktop')
- ap.add_argument('--ha-url');ap.add_argument('--ma-url');ap.add_argument('--configure',action='store_true');ap.add_argument('--size',default=None);ap.add_argument('--check',action='store_true')
+ ap.add_argument("--verbose-diagnostics",action="store_true");ap.add_argument("--bug-report",action="store_true");ap.add_argument('--ha-url');ap.add_argument('--ma-url');ap.add_argument('--configure',action='store_true');ap.add_argument('--size',default=None);ap.add_argument('--check',action='store_true')
  args=ap.parse_args()
  if args.check:
   from .prereqs import main as check
   return check()
  app=QApplication(sys.argv[:1]);app.setApplicationName('HAQt');app.setOrganizationName('HAQt');app.setDesktopFileName('haqt')
  settings=QSettings('HAQt','Desktop')
+ from .diagnostics import install
+ diag=install(verbose=args.verbose_diagnostics or settings.value('diagnostics_verbose',False,type=bool));diag.capture_startup(app)
+ app.aboutToQuit.connect(diag.close)
+ if args.bug_report:
+  from .report_dialog import report_dialog
+  report_dialog(None,diag,verbose_changed=lambda v:settings.setValue('diagnostics_verbose',v));diag.close();return 0
  ha=args.ha_url or settings.value('home_assistant_origin','');ma=args.ma_url if args.ma_url is not None else settings.value('music_assistant_origin','')
  if args.configure or not ha:
   w=Setup(ha,ma)
@@ -42,13 +48,13 @@ def main():
    ha=normalize_url(ha);ma=normalize_url(ma) if ma else ''
    if ma and not ma.startswith('https://'):raise ValueError('Music Assistant requires HTTPS')
   except ValueError as exc:QMessageBox.warning(None,'Invalid server',str(exc));return 2
- client=HAClient(ha);window=Window(client,music_server=ma or None)
+ client=HAClient(ha);window=Window(client,music_server=ma or None,diagnostics=diag)
  if args.size:
   try:x,y=map(int,args.size.split('x'));window.resize(x,y)
   except Exception:pass
  else:
   g=settings.value('geometry')
   if g:window.restoreGeometry(g)
- window.show();client.start();app.aboutToQuit.connect(lambda:settings.setValue('geometry',window.saveGeometry()))
+ window.show();diag.capture_startup(app,window);client.start();app.aboutToQuit.connect(lambda:settings.setValue('geometry',window.saveGeometry()))
  return app.exec()
 if __name__=='__main__':raise SystemExit(main())
