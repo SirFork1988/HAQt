@@ -451,3 +451,14 @@ and Qt are their respective projects. Primary documentation:
 [custom cards](https://developers.home-assistant.io/docs/frontend/custom-ui/custom-card/),
 [Music Assistant contributors](https://contributors.music-assistant.io/),
 [Qt for Python](https://doc.qt.io/qtforpython-6/).
+
+
+### Compact lighting controls and portable dashboard styling (Android alpha)
+
+Light cards now start as compact rows showing the name, current power, brightness when reported, and a color swatch. Tap the fixture name to expand a single set of capability-aware native controls. Color-capable lights have a hue spectrum, saturation, color presets, editable hex color and a preview; temperature-capable lights have a warm-to-cool range and presets. Brightness and supported transition time have labeled sliders and one-step adjustment buttons. Controls send a deliberate Apply request, not a flood of commands while dragging. Supported devices also expose their reported native effects. Non-color, unavailable, and unsupported controls stay restricted. Refreshes preserve the expanded draft and update compact state readbacks.
+
+The same imported palette and geometry apply across Home Assistant and the optional Music Assistant station. Choose ordinary rounded cards or a segmented native console style with an accent rail, contrasting title strips, and responsive station buttons. The portable appearance accepts `layout_style` (`standard` or `segmented`) and `secondary` (literal hex color), in addition to primary/accent, background, text, border, font and radius. The desktop's theme importer recognizes optional `haqt-layout-style` and `haqt-secondary-color` theme keys. The converter does not execute arbitrary custom-card JS or CSS, and exact pixel parity with unsupported web components is not promised.
+
+For advanced installations with custom light ownership/rotation, an **explicitly reviewed** local script adapter can be supplied to the Android export. It is never inferred from untrusted dashboard source. See the Android builder documentation for its narrow typed contract. The APK must be rebuilt with the same package ID and signing key to update an installed personal build without losing its saved connection.
+
+The Android music station has a themed now-playing deck, selected-player picker, queue and transport, compact library navigation, search/filter, paging, and a separate expandable Home Assistant media player area. It controls available Music Assistant server players; actual local-phone audio requires a separate Sendspin playback integration and is not part of this alpha.

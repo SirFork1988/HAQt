@@ -1,9 +1,9 @@
 """Bounded, portable visual tokens. No CSS, JavaScript, or external resources."""
 import math,re
 from PySide6.QtGui import QColor,QPalette
-DEFAULT={'background':'#f4f6f8','card':'#ffffff','text':'#17212b','muted':'#53616d','primary':'#146ea8','accent':'#1f7a59','border':'#b9c4cd','control':'#ffffff','font_size':13,'radius':10,'font_family':''}
+DEFAULT={'background':'#f4f6f8','card':'#ffffff','text':'#17212b','muted':'#53616d','primary':'#146ea8','accent':'#1f7a59','border':'#b9c4cd','control':'#ffffff','font_size':13,'radius':10,'font_family':'','secondary':'#7e9ac0','layout_style':'standard'}
 DARK={'background':'#15191f','card':'#232a31','text':'#f0f3f5','muted':'#b8c3ce','primary':'#82c6ff','accent':'#8fe0b5','border':'#56636f','control':'#303a44'}
-HA_KEYS={'primary-background-color':'background','card-background-color':'card','ha-card-background':'card','primary-text-color':'text','secondary-text-color':'muted','primary-color':'primary','accent-color':'accent','divider-color':'border','input-fill-color':'control','ha-card-border-radius':'radius','ha-font-family':'font_family','primary-font-family':'font_family'}
+HA_KEYS={'primary-background-color':'background','card-background-color':'card','ha-card-background':'card','primary-text-color':'text','secondary-text-color':'muted','primary-color':'primary','accent-color':'accent','divider-color':'border','input-fill-color':'control','ha-card-border-radius':'radius','ha-font-family':'font_family','primary-font-family':'font_family','haqt-layout-style':'layout_style','haqt-secondary-color':'secondary'}
 def color(value):
  if isinstance(value,str):
   match=re.fullmatch(r'rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)',value.strip(),re.I)
@@ -36,6 +36,9 @@ def normalize_theme(values=None,mode='light',base=None):
   if key not in out:continue
   value=resolve(value)
   if value is None:continue
+  if key=='layout_style':
+   if value not in ('standard','segmented'):raise ValueError('Invalid layout style')
+   out[key]=value;continue
   if key=='font_family':
    if not isinstance(value,str):raise ValueError('Invalid font family')
    family=value.split(',')[0].strip().strip("'\"")
@@ -62,7 +65,9 @@ def column_count(width,minimum=220):
 def stylesheet(t,media=False):
  b,c,tx,m,p,a,br,ctrl=(t[k] for k in ('background','card','text','muted','primary','accent','border','control'))
  r=t['radius'];fs=t['font_size'];pt=contrast(p);at=contrast(a);bh=24 if media else 36;ih=24 if media else 38;pad=6 if media else 8;font='font-family:'+chr(34)+t['font_family']+chr(34)+';' if t.get('font_family') else ''
+ decorative=f'QFrame#panel,QFrame#side{{border-left:5px solid {p};}} QPushButton#primary{{border-top-right-radius:{max(r,22)}px;border-bottom-right-radius:{max(r,22)}px;}}' if t.get('layout_style')=='segmented' else ''
  return f"""
+ {decorative}
  QWidget{{background:{b};color:{tx};font-size:{fs}px;{font}}}
  QMainWindow,QScrollArea{{background:{b};border:0;}}
  QLabel{{background:transparent;}} QLabel#title,QLabel#brand,QLabel#section{{font-size:{fs+11}px;font-weight:700;color:{tx};}}

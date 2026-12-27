@@ -35,7 +35,7 @@ def parser():
         a=sub.add_parser(cmd)
         a.add_argument("dashboard");a.add_argument("--name",required=True);a.add_argument("--package",required=True)
         a.add_argument("--music-assistant",action="store_true");a.add_argument("--appearance",help="Optional portable palette JSON")
-        a.add_argument("--report",required=True)
+        a.add_argument("--report",required=True);a.add_argument("--lighting-adapter",help="Optional explicitly reviewed static-light script contract JSON")
         if cmd=="export":
             a.add_argument("--manifest",required=True);a.add_argument("--approved-actions")
             a.add_argument("--reviewed",action="store_true",help="Confirm desktop dashboard and compatibility report were reviewed")
@@ -57,7 +57,7 @@ def main(argv=None):
         if args.command in ("inspect","export"):
             if args.command=="export" and not args.reviewed:raise ValueError("Review the compatibility report first, then use --reviewed")
             doc=load_document(args.dashboard)
-            manifest,report=export_dashboard(doc,args.name,args.package,args.music_assistant,approvals(getattr(args,"approved_actions",None)),appearance=load_document(args.appearance) if args.appearance else None)
+            manifest,report=export_dashboard(doc,args.name,args.package,args.music_assistant,approvals(getattr(args,"approved_actions",None)),appearance=load_document(args.appearance) if args.appearance else None,lighting_adapter=load_document(args.lighting_adapter) if args.lighting_adapter else None)
             if args.command=="export":
                 validate_manifest(manifest)
                 m=Path(args.manifest);r=Path(args.report)

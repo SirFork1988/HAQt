@@ -1,7 +1,7 @@
 """Offline-by-default local Android build, alignment, and private signing."""
 import json,os,shutil,subprocess,tempfile,re,stat,zipfile,xml.etree.ElementTree as ET
 from pathlib import Path
-from .exporter import package_name,literal_label,entity,CARD_TYPES,FEATURE_TYPES,SERVICES,digest,load_document,portable_appearance
+from .exporter import package_name,literal_label,entity,CARD_TYPES,FEATURE_TYPES,SERVICES,digest,load_document,portable_appearance,portable_lighting_adapter,dashboard_light_entities
 class BuildError(RuntimeError):pass
 def command(name):
     return shutil.which(name)
@@ -32,7 +32,7 @@ def build_tools(sdk=None,jdk=None):
 
 def validate_manifest(m):
     """Check output manifest again before packaging; reject unknown/dynamic fields."""
-    if not isinstance(m,dict) or set(m)-{"appearance"}!={"schema","app","capabilities","dashboards","compatibility"} or m.get("schema")!=1:raise ValueError("Unsupported manifest schema")
+    if not isinstance(m,dict) or set(m)-{"appearance","lighting_adapter"}!={"schema","app","capabilities","dashboards","compatibility"} or m.get("schema")!=1:raise ValueError("Unsupported manifest schema")
     if "appearance" in m and portable_appearance(m["appearance"])!=m["appearance"]:raise ValueError("Invalid portable appearance")
     app=m["app"]
     if not isinstance(app,dict) or set(app)!={"package","name"} or not literal_label(app["name"],80):raise ValueError("Invalid app metadata")
@@ -91,6 +91,9 @@ def validate_manifest(m):
             if not isinstance(v,dict) or set(v)!={"id","title","cards"} or literal_label(v["title"]) is None or not isinstance(v["cards"],list):raise ValueError("Invalid view")
             ident(v["id"])
             for c in v["cards"]:card(c)
+    if "lighting_adapter" in m:
+        adapter=portable_lighting_adapter(m["lighting_adapter"])
+        if adapter!=m["lighting_adapter"] or not set(adapter["entities"])<=dashboard_light_entities(m["dashboards"]):raise ValueError("Invalid reviewed lighting adapter targets")
     if not count:raise ValueError("No compatible cards")
     return m
 def run(args,*,cwd=None,env=None,stdin=None,private=False,timeout=1800):

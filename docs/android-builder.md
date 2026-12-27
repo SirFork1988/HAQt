@@ -55,3 +55,21 @@ Runtime setup must obtain server origin and credentials **on the phone**, never 
 ## Verification and provenance
 
 Run `python -m unittest discover -s tests`. Fixtures are synthetic. Source is original HAQt project code; Android SDK/JDK are separately installed prerequisites with their respective licenses. No Android SDK binaries, Gradle dependencies, keystores, APKs, or private generated manifests belong in version control. Root project license governs this implementation.
+
+### Optional manually reviewed lighting ownership/rotation adapter
+
+For an installation with a custom lighting renderer, a domain-specific HA script can accept an explicit static override and release command. Create a local JSON file (do not commit private entity names) like:
+
+```json
+{
+  "contract": "haqt-static-v1",
+  "script": "script.example_static_control",
+  "entities": ["light.example"]
+}
+```
+
+Use `haqt-android export ... --lighting-adapter adapter.json --reviewed` after reviewing both the script and the export. Targets must be light entities actually present in the exported dashboard; no template actions or arbitrary services are allowed. The selected script must implement this exact input contract: apply receives `command: apply`, `fixture_entity`, `static_rgb` (three 0–255 integers), `static_kelvin` (0 for RGB or 2000–9000 in 100 K steps), and `static_brightness` (1–100). Return receives only `command: return` and `fixture_entity`. The server script must own validation and any master-mode priority, manual holds and restoration semantics. No other custom scripts are enabled by this adapter. Without an adapter a compatible light uses direct Home Assistant controls and reports its supported native color modes/effects.
+
+### Portable appearance
+
+In the portable palette, `layout_style` can be `standard` or `segmented`, and `secondary` can be a literal #RRGGBB decoration color. Existing exports remain compatible. Native screen geometry varies by width, with compact expandable fixtures and shared palette for home and music. No custom JS/CSS is executed.

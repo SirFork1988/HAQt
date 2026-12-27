@@ -7,6 +7,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.content.res.Configuration;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -49,7 +52,7 @@ public final class MainActivity extends Activity {
     private final LinkedHashMap<String,JSONObject> maPlayers=new LinkedHashMap<>();
     private JSONArray maLibrary=new JSONArray(), maQueue=new JSONArray();
     private JSONObject maActiveQueue;
-    private boolean maBusy=false, maQueueOpen=false;
+    private boolean maBusy=false, maQueueOpen=false, maShowHomePlayers=false;
     private String maPlayer="", maType="tracks", maFilter="", maStatus="Music Assistant isn’t connected";
     private int maOffset=0;
     private volatile int maGeneration=0;
@@ -63,7 +66,10 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private LinearLayout root, body;
     private TextView connection;
-    private int page, panel, field, text, muted, accent, onAccent, border;
+    private int page, panel, field, text, muted, accent, onAccent, border, highlight, secondary;
+    private String expandedLight="";
+    private final Map<String,LightDraft> drafts=new HashMap<>();
+    private final List<Runnable> fixtureUpdates=new ArrayList<>();
     private final Runnable poll=new Runnable() { @Override public void run() {
         if (!active) return; refresh(false); if(showMusic&&music)refreshMusic(false); handler.postDelayed(this,20000);
     }};
@@ -111,6 +117,21 @@ public final class MainActivity extends Activity {
         }catch(Exception e){maStatus="Saved Music Assistant connection could not be opened. Enter it again.";}
         loadViews();
         render(false);
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        String command=null;
+        switch(event.getKeyCode()){
+            case android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:case android.view.KeyEvent.KEYCODE_HEADSETHOOK:command="play_pause";break;
+            case android.view.KeyEvent.KEYCODE_MEDIA_NEXT:command="next";break;
+            case android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS:command="previous";break;
+            case android.view.KeyEvent.KEYCODE_MEDIA_STOP:command="stop";break;
+        }
+        JSONObject selected=maPlayers.get(maPlayer);
+        if(command!=null&&showMusic&&musicApi!=null&&selected!=null&&selected.optBoolean("available",false)){
+            if(event.getAction()==android.view.KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)actMusic("players/cmd/"+command,maArgs("player_id",maPlayer));
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b); b.putInt("dash",dash);b.putInt("view",view);b.putBoolean("music",showMusic);
@@ -160,10 +181,13 @@ public final class MainActivity extends Activity {
             text=themeColor(p,"text",text);muted=themeColor(p,"muted",muted);accent=themeColor(p,"primary",themeColor(p,"accent",accent));border=themeColor(p,"border",border);
             onAccent=(Color.red(accent)*299+Color.green(accent)*587+Color.blue(accent)*114)>145000?Color.BLACK:Color.WHITE;
         }
+        highlight=appearanceMode()==4&&p!=null?themeColor(p,"accent",accent):accent;
+        secondary=appearanceMode()==4&&p!=null?themeColor(p,"secondary",muted):muted;
         getWindow().setStatusBarColor(page);getWindow().setNavigationBarColor(page);
         int flags=dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
     }
+    private boolean segmented(){return appearanceMode()==4&&exportedPalette()!=null&&"segmented".equals(exportedPalette().optString("layout_style"));}
     private GradientDrawable box(int c,int radius,int stroke) {
         GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(appearanceMode()==4&&exportedPalette()!=null?Math.max(0,Math.min(32,exportedPalette().optInt("radius",radius))):radius));
         if (stroke!=0) g.setStroke(dp(1),stroke);return g;
@@ -188,7 +212,24 @@ public final class MainActivity extends Activity {
         Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setTextSize(scaledFont(14));b.setTypeface(portableFont(true));
         b.setMinHeight(dp(48));b.setMinWidth(dp(48));b.setPadding(dp(11),dp(3),dp(11),dp(3));
         b.setTextColor(filled?onAccent:text);
-        b.setBackground(box(filled?accent:field,12,0));b.setOnClickListener(v->tap.run());return b;
+        b.setBackground(segmented()?capsule(filled?accent:field):box(filled?accent:field,12,0));b.setOnClickListener(v->tap.run());return b;
+    }
+    private GradientDrawable capsule(int color){
+        GradientDrawable g=new GradientDrawable();g.setColor(color);float a=dp(5),b=dp(26);g.setCornerRadii(new float[]{a,a,b,b,b,b,a,a});return g;
+    }
+    private View band(){
+        LinearLayout row=horizontal();
+        int[] colors={highlight,accent,secondary};float[] weights={.53f,.28f,.19f};
+        for(int i=0;i<colors.length;i++){View v=new View(this);v.setBackground(box(colors[i],6,0));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(9),weights[i]);if(i>0)lp.setMarginStart(dp(4));row.addView(v,lp);}
+        return row;
+    }
+    private void stationButtons(LinearLayout p,ArrayList<Button> buttons){
+        int cols=getResources().getConfiguration().screenWidthDp>=700?4:2;
+        for(int i=0;i<buttons.size();i+=cols){
+            LinearLayout row=horizontal();row.setGravity(Gravity.TOP);
+            for(int j=0;j<cols;j++)addWeighted(row,i+j<buttons.size()?buttons.get(i+j):new View(this),5);
+            append(p,row,5);
+        }
     }
     private void append(LinearLayout p, View child,int gap) {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
@@ -214,6 +255,7 @@ public final class MainActivity extends Activity {
     private void render(boolean keep) {
         int old=keep&&scroll!=null?scroll.getScrollY():0;
         palette();
+        fixtureUpdates.clear();
         root=vertical();root.setBackgroundColor(page);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             if(Build.VERSION.SDK_INT>=30) {
@@ -229,14 +271,18 @@ public final class MainActivity extends Activity {
         center.addView(body,new LinearLayout.LayoutParams(width>980?dp(960):-1,-2));
         scroll.addView(center);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);root.requestApplyInsets();
-        append(body,word(appName,28,text,true),0);
+        if(segmented()){append(body,band(),0);append(body,word(appName.toUpperCase(Locale.ROOT),28,highlight,true),7);}
+        else append(body,word(appName,28,text,true),0);
         connection=word(status,14,muted,false);append(body,connection,4);
         ArrayList<Button> tools=new ArrayList<>();
         tools.add(button("Connection",api==null,()->connect()));
         tools.add(button("Refresh",false,()->refresh(true)));
         tools.add(button("Appearance",false,()->chooseTheme()));
         tools.add(button("Compatibility",false,()->compatibility()));
-        addButtonStrip(body,tools);
+        if(segmented()){
+            Button operations=button("SYSTEM ▾",false,()->{});
+            operations.setOnClickListener(v->{PopupMenu menu=new PopupMenu(this,operations);String[] options={"Connection","Refresh","Appearance","Compatibility"};for(int i=0;i<options.length;i++)menu.getMenu().add(0,i,0,options[i]);menu.setOnMenuItemClickListener(item->{switch(item.getItemId()){case 0:connect();break;case 1:refresh(true);break;case 2:chooseTheme();break;case 3:compatibility();break;}return true;});menu.show();});append(body,operations,6);
+        }else addButtonStrip(body,tools);
         if(loadProblem!=null) {append(body,word(loadProblem,16,text,false),14);return;}
         if(api==null) {
             TextView help=word("Use Connection to pair this phone with your HTTPS Home Assistant server.",15,muted,false);
@@ -248,9 +294,10 @@ public final class MainActivity extends Activity {
             tabs.add(button(label(dashboards.get(i).optString("title","Dashboard"),80),!showMusic&&i==dash,
                 ()->{ if(showMusic||dash!=n){showMusic=false;dash=n;view=0;loadViews();navigate();} }));
         }
-        if(music) tabs.add(button("Music",showMusic,()->{if(!showMusic){showMusic=true;navigate();}}));
-        if(tabs.size()>1)addButtonStrip(body,tabs);
+        if(music&&(dashboards.size()>1||!segmented())) tabs.add(button("Music",showMusic,()->{if(!showMusic){showMusic=true;navigate();}}));
+        if(tabs.size()>1){if(segmented())stationButtons(body,tabs);else addButtonStrip(body,tabs);}
         if(showMusic&&music) {
+            if(segmented()&&dashboards.size()==1)append(body,button("‹ HOME STATIONS",false,()->{showMusic=false;navigate();}),8);
             renderMusic();
         } else if(!views.isEmpty()) {
             ArrayList<Button> subtabs=new ArrayList<>();
@@ -259,9 +306,10 @@ public final class MainActivity extends Activity {
                 subtabs.add(button(label(views.get(i).optString("title","View"),80),i==view,
                     ()->{if(view!=n){view=n;navigate();}}));
             }
-            if(subtabs.size()>1)addButtonStrip(body,subtabs);
+            if(segmented()&&music&&dashboards.size()==1)subtabs.add(button("MUSIC ASSISTANT",false,()->{showMusic=true;navigate();}));
+            if(subtabs.size()>1){if(segmented())stationButtons(body,subtabs);else addButtonStrip(body,subtabs);}
             JSONObject curr=views.get(view);
-            append(body,word(label(curr.optString("title","Dashboard"),100),23,text,true),15);
+            append(body,word(label(curr.optString("title","Dashboard"),100),23,segmented()?highlight:text,true),15);if(segmented())append(body,band(),5);
             JSONArray cards=curr.optJSONArray("cards");
             if(cards==null||cards.length()==0) append(body,word("No compatible cards in this view.",15,muted,false),10);
             else renderCards(body,cards,width>=700?2:1,0);
@@ -269,7 +317,7 @@ public final class MainActivity extends Activity {
         if(old>0)scroll.post(()->scroll.scrollTo(0,old));
     }
     private void navigate() {
-        generation++; loading=false; status=api==null?"Not connected":"Updating this view";
+        expandedLight="";drafts.clear();generation++; loading=false; status=api==null?"Not connected":"Updating this view";
         render(false); refresh(false);if(showMusic&&music)refreshMusic(true);
     }
     private void setStatus(String value) { status=value;if(connection!=null)connection.setText(value); }
@@ -416,7 +464,7 @@ public final class MainActivity extends Activity {
                     if(now==null)states.remove(e);else states.put(e,now);
                 }
                 status=next;
-                if(different)render(true);else setStatus(next);
+                if(different&&expandedLight.isEmpty())render(true);else {setStatus(next);for(Runnable f:fixtureUpdates)f.run();}
             });
         });
     }
@@ -444,7 +492,7 @@ public final class MainActivity extends Activity {
         if(row!=null&&pos<cols)while(pos++<cols)addWeighted(row,new View(this),8);
     }
     private LinearLayout surface() {
-        LinearLayout p=vertical();p.setPadding(dp(13),dp(12),dp(13),dp(12));p.setBackground(box(panel,14,border));return p;
+        LinearLayout p=vertical();p.setPadding(dp(13),dp(12),dp(13),dp(12));p.setBackground(box(panel,14,border));if(segmented()){GradientDrawable base=box(panel,14,border);GradientDrawable rail=box(accent,4,0);LayerDrawable layers=new LayerDrawable(new android.graphics.drawable.Drawable[]{base,rail});layers.setLayerWidth(1,dp(5));layers.setLayerGravity(1,Gravity.LEFT|Gravity.FILL_VERTICAL);p.setBackground(layers);}return p;
     }
     private View card(JSONObject c,int depth) {
         if(depth>12)return null;
@@ -452,14 +500,14 @@ public final class MainActivity extends Activity {
         if(!TYPES.contains(kind))return null;
         switch(kind) {
             case "empty":return null;
-            case "heading":return word(label(c.optString("heading",c.optString("title","Section")),120),17,text,true);
+            case "heading":return word(label(c.optString("heading",c.optString("title","Section")),120),17,segmented()?accent:text,true);
             case "conditional":
                 JSONArray conditions=c.optJSONArray("conditions");JSONObject nested=c.optJSONObject("card");
                 return nested!=null&&conditions!=null&&conditions.length()>0&&conditionList(conditions,true,0)?card(nested,depth+1):null;
             case "vertical-stack":case "horizontal-stack":case "grid":{
                 LinearLayout list=vertical();String title=c.optString("title","");
-                if(!title.isEmpty())append(list,word(label(title,120),17,text,true),0);
-                int max=getResources().getConfiguration().screenWidthDp>=700?3:2;
+                if(!title.isEmpty()){append(list,word(label(segmented()?title.toUpperCase(Locale.ROOT):title,120),17,segmented()?highlight:text,true),0);if(segmented())append(list,band(),4);}
+                int max=getResources().getConfiguration().screenWidthDp>=700?3:getResources().getConfiguration().screenWidthDp>=460?2:1;
                 int n=kind.equals("vertical-stack")?1:kind.equals("horizontal-stack")?max:Math.max(1,Math.min(max,c.optInt("columns",max)));
                 renderCards(list,c.optJSONArray("cards"),n,depth+1);return list.getChildCount()==0?null:list;
             }
@@ -477,6 +525,7 @@ public final class MainActivity extends Activity {
             case "media-control":return HomeApi.entity(e)&&"media_player".equals(domain(e))?player(e,c):null;
             default:
                 if(!HomeApi.entity(e))return null;
+                if("light".equals(domain(e))&&editableLight(c))return lightCard(c,e);
                 LinearLayout p=surface();
                 append(p,entityRow(c,e,true),0);
                 if("gauge".equals(kind)) {
@@ -491,6 +540,7 @@ public final class MainActivity extends Activity {
         }
     }
     private View entityRow(JSONObject c,String e,boolean title) {
+        if("light".equals(domain(e))&&editableLight(c))return lightCard(c,e);
         JSONObject s=states.get(e);
         LinearLayout line=horizontal();
         line.setMinimumHeight(dp(46));
@@ -533,7 +583,7 @@ public final class MainActivity extends Activity {
             JSONObject item=features.optJSONObject(i);if(item==null)continue;
             String f=item.optString("type");if(!have.add(f))continue;
             if("light".equals(domain(e))&&("light-brightness".equals(f)||"light-color-temp".equals(f))) {
-                if(available(states.get(e)))addLightSlider(p,e,"light-color-temp".equals(f));
+                // Compact fixture cards own their capability-aware controls. Do not duplicate them.
             } else if("select-options".equals(f)&&("select".equals(domain(e))||"input_select".equals(domain(e)))) {
                 if(available(states.get(e)))append(p,button("Choose option",false,()->options(e)),5);
             } else if("cover-open-close".equals(f)&&"cover".equals(domain(e))&&available(states.get(e))) {
@@ -552,33 +602,149 @@ public final class MainActivity extends Activity {
         LinearLayout in=vertical();in.setPadding(dp(20),dp(10),dp(20),dp(10));
         append(in,word("State: "+display(s),16,Color.GRAY,false),0);
         if(HomeApi.entity(e)&&"light".equals(domain(e))&&available(s)){
-            addLightSlider(in,e,false);addLightSlider(in,e,true);
+            // Explicit details use the same compact picker; no duplicate sliders.
+            append(in,button("Expand fixture controls",false,()->{expandedLight=e;drafts.put(e,initialLight(e));render(true);}),5);
         }
         if(HomeApi.entity(e)&&("select".equals(domain(e))||"input_select".equals(domain(e)))&&available(s))
             append(in,button("Choose option",false,()->options(e)),7);
         new AlertDialog.Builder(this).setTitle(title).setView(in).setPositiveButton("Done",null).show();
     }
-    private void addLightSlider(LinearLayout p,String e,boolean temperature) {
-        JSONObject a=attrs(states.get(e));int min,max,initial;
-        if(temperature) {
-            min=a.optInt("min_color_temp_kelvin",-1);max=a.optInt("max_color_temp_kelvin",-1);
-            if(min<1200||max>12000||max<=min)return;
-            initial=a.optInt("color_temp_kelvin",(min+max)/2);
-        } else {
-            if(!a.has("brightness")&&!hasColorMode(a)) return;
-            min=1;max=100;initial=Math.max(1,a.optInt("brightness",128)*100/255);
-        }
-        final String key=temperature?"color_temp_kelvin":"brightness_pct";
-        final String caption=temperature?"Color temperature":"Brightness";
-        append(p,word(caption,13,muted,false),5);
-        SeekBar slider=new SeekBar(this);slider.setMax(max-min);slider.setProgress(Math.max(0,Math.min(max-min,initial-min)));
-        slider.setContentDescription(caption);append(p,slider,2);
-        boolean off=states.containsKey(e)&&"off".equals(states.get(e).optString("state"));
-        Button apply=button(off?"Turn on at this setting":temperature?"Set white tone":"Set brightness",false,()->{
-            JSONObject data=entityPayload(e);
-            put(data,key,min+slider.getProgress());invoke("light.turn_on",data,null);
+    private boolean editableLight(JSONObject c){
+        JSONObject a=c.optJSONObject("tap_action");String k=a==null?"default":a.optString("kind");
+        return "default".equals(k)||"details".equals(k)||"toggle".equals(k);
+    }
+    private JSONObject adapter(){return manifest==null?null:manifest.optJSONObject("lighting_adapter");}
+    private boolean managed(String e){
+        JSONObject a=adapter();if(a==null||!"haqt-static-v1".equals(a.optString("contract"))||!a.optString("script").startsWith("script.")||!HomeApi.entity(a.optString("script")))return false;
+        JSONArray xs=a.optJSONArray("entities");if(xs==null||xs.length()>96)return false;
+        for(int i=0;i<xs.length();i++)if(e.equals(xs.optString(i))&&HomeApi.entity(e)&&"light".equals(domain(e)))return true;return false;
+    }
+    private static boolean mode(JSONObject a,String... supported){
+        JSONArray v=a.optJSONArray("supported_color_modes");if(v==null)return false;
+        for(int i=0;i<v.length();i++)for(String x:supported)if(x.equals(v.optString(i)))return true;
+        return false;
+    }
+    private static int clamp(int n,int lo,int hi){return Math.max(lo,Math.min(hi,n));}
+    private static int[] rgb(JSONArray a){
+        if(a==null||a.length()!=3)return null;int[] v=new int[3];
+        for(int i=0;i<3;i++){Object o=a.opt(i);if(!(o instanceof Number))return null;double n=((Number)o).doubleValue();if(n!=Math.rint(n)||n<0||n>255)return null;v[i]=(int)n;}return v;
+    }
+    private static JSONArray arr(int[] rgb){JSONArray a=new JSONArray();for(int v:rgb)a.put(v);return a;}
+    private static int[] whiteRgb(int k){
+        double t=clamp(k,2000,9000)/100d;
+        return new int[]{clamp((int)Math.round(t<=66?255:329.698727446*Math.pow(t-60,-.1332047592)),0,255),
+            clamp((int)Math.round(t<=66?99.4708025861*Math.log(t)-161.1195681661:288.1221695283*Math.pow(t-60,-.0755148492)),0,255),
+            clamp((int)Math.round(t>=66?255:t<=19?0:138.5177312231*Math.log(t-10)-305.0447927307),0,255)};
+    }
+    private static final class LightDraft {
+        int hue=0,sat=100,brightness=100,kelvin=4000,choice=0,transition=0;int[] exactRgb=null;
+        int[] color(){if(exactRgb!=null)return exactRgb.clone();int c=Color.HSVToColor(new float[]{hue,sat/100f,1});return new int[]{Color.red(c),Color.green(c),Color.blue(c)};}
+        void setRgb(int[] r){exactRgb=r.clone();float[] hsv=new float[3];Color.RGBToHSV(r[0],r[1],r[2],hsv);hue=clamp(Math.round(hsv[0]),0,359);sat=clamp(Math.round(hsv[1]*100),0,100);}
+    }
+    private LightDraft initialLight(String e){
+        JSONObject a=attrs(states.get(e));LightDraft d=new LightDraft();
+        d.brightness=clamp((int)Math.round(a.optInt("brightness",255)*100d/255),1,100);
+        int[] r=rgb(a.optJSONArray("rgb_color"));d.setRgb(r==null?new int[]{255,255,255}:r);
+        d.kelvin=clamp(a.optInt("color_temp_kelvin",4000),1200,12000);
+        if("color_temp".equals(a.optString("color_mode")))d.choice=2;
+        else if(managed(e)||mode(a,"rgb","rgbw","rgbww","hs","xy"))d.choice=1;
+        return d;
+    }
+    private View lightCard(JSONObject c,String e){
+        JSONObject state=states.get(e),a=attrs(state);
+        LinearLayout p=surface();p.setPadding(dp(12),dp(5),dp(7),dp(5));
+        LinearLayout row=horizontal();boolean on=state!=null&&"on".equals(state.optString("state")),ok=available(state);
+        boolean open=expandedLight.equals(e);
+        int[] rc=rgb(a.optJSONArray("rgb_color"));
+        int chip=rc==null?accent:Color.rgb(rc[0],rc[1],rc[2]);
+        View dot=new View(this);dot.setBackground(box(on?chip:field,18,border));LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(dp(19),dp(30));dl.setMarginEnd(dp(9));row.addView(dot,dl);
+        LinearLayout names=vertical();
+        append(names,word(name(c,e)+(open?"  ▴":"  ▾"),14,text,true),0);
+        String info=ok?(on?"ON":"OFF"):"Unavailable";
+        if(on&&a.has("brightness"))info+="  •  "+clamp((int)Math.round(a.optInt("brightness",0)*100d/255),0,100)+"%";
+        TextView infoText=word(info,11,muted,false);append(names,infoText,1);
+        names.setMinimumHeight(dp(48));names.setGravity(Gravity.CENTER_VERTICAL);names.setContentDescription(name(c,e)+(open?", collapse":", expand controls"));names.setOnClickListener(v->{
+            if(open){expandedLight="";drafts.remove(e);}else{expandedLight=e;drafts.clear();drafts.put(e,initialLight(e));}render(true);
         });
-        append(p,apply,2);
+        row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        Button power=button(on?"ON":"OFF",on,()->{JSONObject current=states.get(e);if(available(current))invoke("on".equals(current.optString("state"))?"light.turn_off":"light.turn_on",entityPayload(e),null);});
+        power.setContentDescription((on?"Turn off ":"Turn on ")+name(c,e));power.setEnabled(ok);
+        LinearLayout.LayoutParams pl=new LinearLayout.LayoutParams(-2,-2);pl.setMarginStart(dp(6));row.addView(power,pl);
+        fixtureUpdates.add(()->{JSONObject st=states.get(e),at=attrs(st);boolean live=available(st),lit=live&&"on".equals(st.optString("state"));
+            String status=live?(lit?"ON":"OFF"):"Unavailable";if(lit&&at.has("brightness"))status+="  •  "+clamp((int)Math.round(at.optInt("brightness",0)*100d/255),0,100)+"%";
+            infoText.setText(status);int[] rcNow=rgb(at.optJSONArray("rgb_color"));int shade=rcNow==null?accent:Color.rgb(rcNow[0],rcNow[1],rcNow[2]);
+            dot.setBackground(box(lit?shade:field,18,border));power.setEnabled(live);power.setText(lit?"ON":"OFF");power.setTextColor(lit?onAccent:text);power.setBackground(segmented()?capsule(lit?accent:field):box(lit?accent:field,12,0));
+        });
+        append(p,row,0);
+        if(open){if(ok)lightControls(p,e,drafts.computeIfAbsent(e,this::initialLight));else append(p,word("Device is unavailable. Collapse and retry after reconnecting.",13,muted,false),8);}
+        return p;
+    }
+    private interface IntUpdate {void change(int n);}
+    private void valueSlider(LinearLayout p,String title,String units,int min,int max,int step,int initial,int[] gradient,IntUpdate change){
+        TextView label=word(title+"  •  "+initial+units,13,segmented()?highlight:text,true);append(p,label,7);
+        LinearLayout r=horizontal();SeekBar slider=new SeekBar(this);slider.setMax(Math.max(1,(max-min)/step));slider.setProgress(clamp(Math.round((initial-min)/(float)step),0,slider.getMax()));
+        slider.setMinimumHeight(dp(48));slider.setContentDescription(title);slider.setProgressTintList(ColorStateList.valueOf(highlight));slider.setThumbTintList(ColorStateList.valueOf(accent));
+        if(gradient!=null){
+            GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,gradient);g.setCornerRadius(dp(8));g.setSize(dp(200),dp(12));
+            slider.setProgressDrawable(g);
+        }
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int n,boolean fromUser){int value=min+n*step;label.setText(title+"  •  "+value+units);change.change(value);}});
+        Button minus=button("−",false,()->slider.setProgress(slider.getProgress()-1));minus.setContentDescription("Decrease "+title);
+        Button plus=button("+",false,()->slider.setProgress(slider.getProgress()+1));plus.setContentDescription("Increase "+title);
+        r.addView(minus,new LinearLayout.LayoutParams(dp(48),-2));r.addView(slider,new LinearLayout.LayoutParams(0,-2,1));r.addView(plus,new LinearLayout.LayoutParams(dp(48),-2));append(p,r,1);
+    }
+    private void lightControls(LinearLayout p,String e,LightDraft d){
+        JSONObject a=attrs(states.get(e));boolean own=managed(e);
+        boolean color=own||mode(a,"rgb","rgbw","rgbww","hs","xy"),white=own||mode(a,"color_temp"),bright=own||hasColorMode(a)||a.has("brightness");
+        int lo=own?2000:clamp(a.optInt("min_color_temp_kelvin",2000),1200,12000);
+        int hi=own?9000:clamp(a.optInt("max_color_temp_kelvin",6500),1200,12000);
+        if(hi<=lo)white=false;
+        if(d.choice==1&&!color||d.choice==2&&!white)d.choice=0;
+        if(d.choice==2)d.kelvin=own?clamp(Math.round(d.kelvin/100f)*100,lo,hi):clamp(d.kelvin,lo,hi);
+        if(own&&d.choice==0)d.choice=1;
+        View swatch=new View(this);TextView swatchInfo=word("",13,text,true);
+        Runnable preview=()->{int[] c=d.choice==2?whiteRgb(d.kelvin):d.color();int v=Color.rgb(c[0]*d.brightness/100,c[1]*d.brightness/100,c[2]*d.brightness/100);swatch.setBackground(box(v,14,border));swatchInfo.setText(d.choice==2?d.kelvin+" K":String.format(Locale.ROOT,"#%02X%02X%02X",c[0],c[1],c[2]));};
+        if(color||white){LinearLayout previewRow=horizontal();previewRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(42),1));LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-2,-2);sl.setMarginStart(dp(10));previewRow.addView(swatchInfo,sl);append(p,previewRow,7);preview.run();}
+        if(color||white){
+            ArrayList<Button> choices=new ArrayList<>();
+            if(!own)choices.add(button("Level",d.choice==0,()->{d.choice=0;render(true);}));
+            if(color)choices.add(button("Color",d.choice==1,()->{d.choice=1;render(true);}));
+            if(white)choices.add(button("White tones",d.choice==2,()->{d.choice=2;render(true);}));
+            LinearLayout r=horizontal();for(Button b:choices)addWeighted(r,b,4);append(p,r,6);
+        }
+        if(d.choice==1&&color){
+            valueSlider(p,"Hue","°",0,359,1,d.hue,new int[]{Color.RED,Color.YELLOW,Color.GREEN,Color.CYAN,Color.BLUE,Color.MAGENTA,Color.RED},n->{d.exactRgb=null;d.hue=n;preview.run();});
+            valueSlider(p,"Saturation","%",0,100,1,d.sat,null,n->{d.exactRgb=null;d.sat=n;preview.run();});
+            LinearLayout presets=horizontal();for(int preset:new int[]{Color.RED,Color.GREEN,Color.BLUE,Color.MAGENTA,Color.YELLOW,Color.WHITE}){
+                View v=new View(this);v.setBackground(box(preset,9,border));v.setContentDescription(String.format(Locale.ROOT,"Color #%06X",preset&0xffffff));v.setMinimumHeight(dp(48));
+                v.setOnClickListener(w->{d.setRgb(new int[]{Color.red(preset),Color.green(preset),Color.blue(preset)});render(true);});addWeighted(presets,v,6);
+            }append(p,presets,6);
+            append(p,button("Enter hex color",false,()->{EditText input=new EditText(this);input.setSingleLine(true);input.setText(swatchInfo.getText());new AlertDialog.Builder(this).setTitle("Hex color #RRGGBB").setView(input).setPositiveButton("Set",(di,w)->{String val=input.getText().toString().trim();if(val.matches("#[0-9a-fA-F]{6}")){int c=Color.parseColor(val);d.setRgb(new int[]{Color.red(c),Color.green(c),Color.blue(c)});render(true);}else Toast.makeText(this,"Enter a valid #RRGGBB color",Toast.LENGTH_SHORT).show();}).setNegativeButton("Cancel",null).show();}),5);
+        }else if(d.choice==2&&white){
+            final int start=lo,end=hi;int step=own?100:Math.max(1,(hi-lo)/100);
+            valueSlider(p,"White temperature"," K",start,end,step,d.kelvin,new int[]{0xffff8b1a,0xfffff8ef,0xffa5c6ff},n->{d.kelvin=n;preview.run();});
+            LinearLayout presets=horizontal();for(int k:new int[]{2700,4000,6500})if(k>=start&&k<=end)addWeighted(presets,button(k+" K",false,()->{d.kelvin=k;render(true);}),5);if(presets.getChildCount()>0)append(p,presets,4);
+        }
+        if(bright)valueSlider(p,"Brightness","%",1,100,1,d.brightness,null,n->{d.brightness=n;preview.run();});
+        if(!own&&(a.optInt("supported_features",0)&32)!=0)valueSlider(p,"Transition"," s",0,30,1,d.transition,null,n->d.transition=n);
+        append(p,button(own?"APPLY STATIC COLOR":"Apply settings",true,()->applyLight(e,d)),7);
+        if(own)append(p,button("RETURN TO ROTATION",false,()->{JSONObject data=new JSONObject();put(data,"command","return");put(data,"fixture_entity",e);invoke(adapter().optString("script"),data,null);}),5);
+        else if(a.optJSONArray("effect_list")!=null&&a.optJSONArray("effect_list").length()>0)append(p,button("Native effects",false,()->chooseLightEffect(e)),5);
+        append(p,button("Collapse",false,()->{expandedLight="";drafts.remove(e);render(true);}),4);
+    }
+    private void applyLight(String e,LightDraft d){
+        JSONObject state=states.get(e);if(!available(state))return;JSONObject a=attrs(state),data;
+        if(managed(e)){data=new JSONObject();put(data,"command","apply");put(data,"fixture_entity",e);put(data,"static_rgb",arr(d.choice==2?whiteRgb(d.kelvin):d.color()));put(data,"static_kelvin",d.choice==2?clamp(d.kelvin,2000,9000):0);put(data,"static_brightness",d.brightness);invoke(adapter().optString("script"),data,null);return;}
+        data=entityPayload(e);if(hasColorMode(a)||a.has("brightness"))put(data,"brightness_pct",d.brightness);
+        if(d.choice==1&&mode(a,"rgb","rgbw","rgbww","hs","xy"))put(data,"rgb_color",arr(d.color()));
+        if(d.choice==2&&mode(a,"color_temp"))put(data,"color_temp_kelvin",clamp(d.kelvin,a.optInt("min_color_temp_kelvin",1200),a.optInt("max_color_temp_kelvin",12000)));
+        if(d.transition>0&&(a.optInt("supported_features",0)&32)!=0)put(data,"transition",d.transition);
+        invoke("light.turn_on",data,null);
+    }
+    private void chooseLightEffect(String e){
+        JSONArray effects=attrs(states.get(e)).optJSONArray("effect_list");if(effects==null)return;
+        ArrayList<String> names=new ArrayList<>();for(int i=0;i<Math.min(256,effects.length());i++){String x=effects.optString(i,"");if(!x.isEmpty()&&x.length()<=160)names.add(x);}
+        new AlertDialog.Builder(this).setTitle("Native effect").setItems(names.toArray(new String[0]),(di,n)->{JSONObject data=entityPayload(e);put(data,"effect",names.get(n));invoke("light.turn_on",data,null);}).setNegativeButton("Cancel",null).show();
     }
     private static boolean hasColorMode(JSONObject attrs) {
         JSONArray modes=attrs.optJSONArray("supported_color_modes");if(modes==null)return false;
@@ -712,7 +878,14 @@ public final class MainActivity extends Activity {
             });
         });
     }
-    private static boolean allowedInvocation(String service,JSONObject p) {
+    private boolean allowedInvocation(String service,JSONObject p) {
+        JSONObject adapter=adapter();
+        if(adapter!=null&&service.equals(adapter.optString("script"))&&p!=null&&managed(p.optString("fixture_entity"))){
+            String command=p.optString("command");
+            if("return".equals(command))return p.length()==2;
+            int k=p.optInt("static_kelvin",-1),b=p.optInt("static_brightness",-1);
+            return "apply".equals(command)&&p.length()==5&&rgb(p.optJSONArray("static_rgb"))!=null&&(k==0||k>=2000&&k<=9000&&k%100==0)&&b>=1&&b<=100;
+        }
         if(p==null||(!LITERAL.contains(service)&&!NATIVE_ADDITIONS.contains(service)))return false;
         Iterator<String> keys=p.keys();
         while(keys.hasNext()){
@@ -723,6 +896,12 @@ public final class MainActivity extends Activity {
             }
             if(service.equals("light.turn_on")&&key.equals("color_temp_kelvin")){
                 int n=p.optInt(key,-1);if(n<1200||n>12000)return false;continue;
+            }
+            if(service.equals("light.turn_on")&&key.equals("rgb_color")){if(rgb(p.optJSONArray(key))==null)return false;continue;}
+            if(service.equals("light.turn_on")&&key.equals("transition")){double d=p.optDouble(key,-1);if(!Double.isFinite(d)||d<0||d>30)return false;continue;}
+            if(service.equals("light.turn_on")&&key.equals("effect")){
+                String target=p.optString("entity_id",""),e=p.optString(key,"");JSONArray effects=attrs(states.get(target)).optJSONArray("effect_list");
+                if(effects==null||e.isEmpty()||e.length()>160)return false;boolean found=false;for(int i=0;i<effects.length();i++)if(e.equals(effects.optString(i)))found=true;if(!found)return false;continue;
             }
             if(service.equals("media_player.volume_set")&&key.equals("volume_level")){
                 double n=p.optDouble(key,Double.NaN);if(!Double.isFinite(n)||n<0||n>1)return false;continue;
@@ -742,93 +921,179 @@ public final class MainActivity extends Activity {
         return true;
     }
     private void renderMusic() {
-        append(body,word("Music Assistant",23,text,true),14);
-        append(body,word(maStatus,14,muted,false),4);
-        ArrayList<Button> top=new ArrayList<>();
-        top.add(button("Music connection",musicApi==null,()->connectMusic()));
-        if(musicApi!=null)top.add(button("Refresh Music",false,()->refreshMusic(true)));
-        addButtonStrip(body,top);
+        // Mobile-first player deck, library tabs and queue. Uses only the app's existing theme tokens.
+        LinearLayout head=horizontal();
+        LinearLayout heading=vertical();
+        append(heading,musicCaps("MUSIC ASSISTANT"),0);
+        append(heading,word("Your music",25,text,true),1);
+        append(heading,word(maStatus,12,muted,false),3);
+        head.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        Button settings=musicPill("⚙",false,()->connectMusic());
+        settings.setContentDescription("Music Assistant connection settings");
+        head.addView(settings,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        append(body,head,12);
         if(musicApi==null){
-            append(body,word("Pair your Music Assistant server separately to browse the library, choose a player, and play or queue music.",14,muted,false),10);
+            LinearLayout welcome=surface();
+            append(welcome,word("Your library, anywhere",20,text,true),0);
+            append(welcome,word("Connect your Music Assistant server to choose a player, browse your music and manage playback.",14,muted,false),7);
+            append(welcome,musicPill("Connect Music Assistant",true,()->connectMusic()),12);
+            append(body,welcome,12);
         }else{
-            JSONObject p=maPlayers.get(maPlayer);
-            LinearLayout summary=surface();
-            String who=p==null?"No player selected":label(p.optString("name","Player"),100);
-            append(summary,word(who,17,text,true),0);
-            append(summary,button("Choose player",false,()->chooseMusicPlayer()),7);
-            if(p!=null){
-                JSONObject current=maActiveQueue==null?null:maActiveQueue.optJSONObject("current_item");
-                JSONObject media=current==null?p.optJSONObject("current_media"):current.optJSONObject("media_item");
-                if(media==null)media=current;
-                if(media!=null)append(summary,word(label(media.optString("name",media.optString("title","")),120),15,text,false),7);
-                append(summary,word(p.optBoolean("available",false)?label(p.optString("playback_state","Ready"),40):"Unavailable",13,muted,false),3);
-                ArrayList<Button> transport=new ArrayList<>();
-                transport.add(musicButton("Previous","previous",p));transport.add(musicButton("Play / pause","play_pause",p));
-                transport.add(musicButton("Next","next",p));transport.add(musicButton("Stop","stop",p));
-                addButtonStrip(summary,transport);
-                if(p.optBoolean("available",false)&&p.has("volume_level")&&!p.isNull("volume_level")){
-                    SeekBar volume=new SeekBar(this);volume.setMax(100);volume.setProgress(p.optInt("volume_level",0));
-                    volume.setContentDescription("Music Assistant player volume");append(summary,volume,6);
-                    final String target=maPlayer;
-                    append(summary,button("Set volume",false,()->{
-                        JSONObject args=maArgs("player_id",target);put(args,"volume_level",volume.getProgress());
-                        actMusic("players/cmd/volume_set",args);
-                    }),3);
-                }
-            }
-            append(body,summary,10);
-            ArrayList<Button> modes=new ArrayList<>();
-            String[] labels={"Tracks","Albums","Artists","Playlists","Radio"};
-            String[] ids={"tracks","albums","artists","playlists","radios"};
+            append(body,musicDeck(),12);
+            LinearLayout libraryHeader=horizontal();
+            LinearLayout heading2=vertical();
+            append(heading2,musicCaps(maQueueOpen?"UP NEXT":"YOUR LIBRARY"),0);
+            append(heading2,word(maQueueOpen?"Playback queue":musicLibraryLabel(),22,text,true),2);
+            libraryHeader.addView(heading2,new LinearLayout.LayoutParams(0,-2,1));
+            Button refresh=musicPill("↻",false,()->refreshMusic(true));refresh.setContentDescription("Refresh music library and player");
+            libraryHeader.addView(refresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            append(body,libraryHeader,18);
+
+            LinearLayout routes=vertical();
+            String[] labels={"Tracks","Albums","Artists","Playlists","Radio","Queue"};
+            String[] ids={"tracks","albums","artists","playlists","radios","queue"};
+            int width=getResources().getConfiguration().screenWidthDp;
+            int cols=width>=570?6:3;
+            LinearLayout row=null;
             for(int i=0;i<ids.length;i++){
-                final String id=ids[i];
-                modes.add(button(labels[i],!maQueueOpen&&id.equals(maType),()->{
-                    maType=id;maOffset=0;maQueueOpen=false;maLibrary=new JSONArray();changeMusicView();
-                }));
+                if(i%cols==0){row=horizontal();append(routes,row,6);}
+                final String id=ids[i]; final boolean queue=id.equals("queue");
+                Button tab=musicPill(labels[i],queue?maQueueOpen:!maQueueOpen&&id.equals(maType),()->{
+                    if(queue){maQueueOpen=true;maQueue=new JSONArray();}
+                    else {maType=id;maOffset=0;maQueueOpen=false;maLibrary=new JSONArray();}
+                    changeMusicView();
+                });
+                addWeighted(row,tab,6);
             }
-            modes.add(button("Queue",maQueueOpen,()->{maQueueOpen=true;maQueue=new JSONArray();changeMusicView();}));
-            addButtonStrip(body,modes);
+            append(body,routes,8);
             if(!maQueueOpen){
-                ArrayList<Button> filter=new ArrayList<>();
-                filter.add(button(maFilter.isEmpty()?"Filter library":"Filter: "+label(maFilter,35),false,()->musicFilter()));
-                if(!maFilter.isEmpty())filter.add(button("Clear filter",false,()->{maFilter="";maOffset=0;maLibrary=new JSONArray();changeMusicView();}));
-                addButtonStrip(body,filter);
+                LinearLayout search=horizontal();
+                Button filter=musicPill(maFilter.isEmpty()?"⌕  Search "+musicLibraryLabel().toLowerCase(Locale.ROOT):"⌕  "+label(maFilter,38),false,()->musicFilter());
+                search.addView(filter,new LinearLayout.LayoutParams(0,-2,1));
+                if(!maFilter.isEmpty()){
+                    Button clear=musicPill("×",false,()->{maFilter="";maOffset=0;maLibrary=new JSONArray();changeMusicView();});
+                    clear.setContentDescription("Clear library filter");
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(48),-2);lp.setMarginStart(dp(6));search.addView(clear,lp);
+                }
+                append(body,search,8);
                 renderMusicItems(maLibrary,false);
-                ArrayList<Button> pages=new ArrayList<>();
-                if(maOffset>0)pages.add(button("Previous page",false,()->{maOffset=Math.max(0,maOffset-MA_PAGE);changeMusicView();}));
-                if(maLibrary.length()>=MA_PAGE)pages.add(button("Next page",false,()->{maOffset+=MA_PAGE;changeMusicView();}));
-                if(!pages.isEmpty())addButtonStrip(body,pages);
-            }else renderMusicItems(maQueue,true);
+                LinearLayout pages=horizontal();
+                Button prev=musicPill("‹ Previous",false,()->{maOffset=Math.max(0,maOffset-MA_PAGE);changeMusicView();});
+                prev.setEnabled(maOffset>0);addWeighted(pages,prev,0);
+                TextView pageNumber=word("Page "+(maOffset/MA_PAGE+1),13,muted,true);pageNumber.setGravity(Gravity.CENTER);
+                addWeighted(pages,pageNumber,6);
+                Button next=musicPill("Next ›",false,()->{maOffset+=MA_PAGE;changeMusicView();});next.setEnabled(maLibrary.length()>=MA_PAGE);
+                addWeighted(pages,next,6);append(body,pages,8);
+            } else renderMusicItems(maQueue,true);
         }
-        if(!musicEntities.isEmpty()) {
-            append(body,word("Home Assistant media players",18,text,true),14);
-            for(String e:musicEntities)if(HomeApi.entity(e)&&"media_player".equals(domain(e)))append(body,player(e,null),8);
+        // HA-integrated players are deliberately secondary, not interleaved with the direct MA library.
+        if(!musicEntities.isEmpty()){
+            Button more=musicPill(maShowHomePlayers?"Hide Home Assistant media players":"Home Assistant media players  ›",false,()->{
+                maShowHomePlayers=!maShowHomePlayers;render(true);
+            });
+            append(body,more,18);
+            if(maShowHomePlayers)for(String e:musicEntities)if(HomeApi.entity(e)&&"media_player".equals(domain(e)))append(body,player(e,null),8);
         }
     }
+    private String musicLibraryLabel(){
+        switch(maType){case"albums":return "Albums";case"artists":return "Artists";case"playlists":return "Playlists";case"radios":return "Radio";default:return "Tracks";}
+    }
+    private TextView musicCaps(String value) {
+        TextView t=word(value,11,accent,true);t.setLetterSpacing(.10f);return t;
+    }
+    private Button musicPill(String value,boolean chosen,Runnable action) {
+        Button b=button(value,chosen,action);b.setTextSize(13);b.setMinHeight(dp(48));b.setMinWidth(0);
+        b.setPadding(dp(8),dp(4),dp(8),dp(4));b.setBackground(segmented()?capsule(chosen?accent:field):box(chosen?accent:field,23,chosen?0:border));return b;
+    }
+    private LinearLayout musicDeck(){
+        LinearLayout deck=surface();deck.setPadding(dp(16),dp(14),dp(16),dp(14));
+        JSONObject p=maPlayers.get(maPlayer);
+        LinearLayout cap=horizontal();TextView now=musicCaps("NOW PLAYING");cap.addView(now,new LinearLayout.LayoutParams(0,-2,1));
+        Button output=musicPill(p==null?"Choose player":label(p.optString("name","Player"),24)+"  ▾",false,()->chooseMusicPlayer());
+        output.setContentDescription("Choose playback player");cap.addView(output,new LinearLayout.LayoutParams(-2,-2));append(deck,cap,0);
+        JSONObject current=maActiveQueue==null?null:maActiveQueue.optJSONObject("current_item");
+        JSONObject media=current==null?(p==null?null:p.optJSONObject("current_media")):current.optJSONObject("media_item");
+        if(media==null)media=current;
+        String track=media==null?"Nothing playing":label(media.optString("name",media.optString("title","Nothing playing")),100);
+        String artist=media==null?"Select a player to start":musicArtist(media);
+        LinearLayout identity=horizontal();
+        TextView tile=word("♫",30,onAccent,true);tile.setGravity(Gravity.CENTER);
+        GradientDrawable artwork=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{accent,field});
+        artwork.setCornerRadius(dp(14));tile.setBackground(artwork);
+        tile.setContentDescription("Music illustration");
+        identity.addView(tile,new LinearLayout.LayoutParams(dp(76),dp(76)));
+        LinearLayout details=vertical();details.setPadding(dp(13),0,0,0);
+        append(details,word(track,19,text,true),0);
+        if(!artist.isEmpty())append(details,word(artist,13,muted,false),4);
+        String state=p==null?"No player selected":p.optBoolean("available",false)?label(p.optString("playback_state","Ready"),40):"Player unavailable";
+        append(details,word(state,12,accent,true),4);
+        identity.addView(details,new LinearLayout.LayoutParams(0,-2,1));append(deck,identity,8);
+        if(p!=null){
+            LinearLayout transport=horizontal();String[] captions={"⏮","▶ / Ⅱ","⏭","■"};
+            String[] actions={"previous","play_pause","next","stop"};String[] descriptions={"Previous track","Play or pause","Next track","Stop playback"};
+            final String playerId=maId(p,"player_id");
+            for(int i=0;i<actions.length;i++){
+                final String cmd=actions[i];Button b=musicPill(captions[i],i==1,()->actMusic("players/cmd/"+cmd,maArgs("player_id",playerId)));
+                b.setContentDescription(descriptions[i]);b.setEnabled(!playerId.isEmpty()&&p.optBoolean("available",false));addWeighted(transport,b,7);
+            }
+            append(deck,transport,12);
+            long seconds=maActiveQueue==null?0:maActiveQueue.optLong("elapsed_time",0);
+            long length=current==null?0:current.optLong("duration",0);
+            if(length>0){
+                ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+                progress.setMax((int)Math.min(Integer.MAX_VALUE,length));progress.setProgress((int)Math.min(length,Math.max(seconds,0)));
+                progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));append(deck,progress,7);
+                TextView times=word(musicTime(seconds)+"  /  "+musicTime(length),12,muted,false);times.setGravity(Gravity.END);append(deck,times,1);
+            }
+            if(p.optBoolean("available",false)&&p.has("volume_level")&&!p.isNull("volume_level")) {
+                LinearLayout volumeLine=horizontal();SeekBar volume=new SeekBar(this);volume.setMax(100);volume.setProgress(p.optInt("volume_level",0));
+                volume.setContentDescription("Music Assistant player volume");
+                TextView val=word("VOL "+volume.getProgress()+"%",12,muted,true);volumeLine.addView(val,new LinearLayout.LayoutParams(dp(70),-2));
+                volumeLine.addView(volume,new LinearLayout.LayoutParams(0,dp(46),1));
+                volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                    public void onProgressChanged(SeekBar b,int n,boolean fromUser){val.setText("VOL "+n+"%");}
+                    public void onStartTrackingTouch(SeekBar b){}
+                    public void onStopTrackingTouch(SeekBar b){}
+                });
+                Button apply=musicPill("Set",false,()->{JSONObject args=maArgs("player_id",playerId);put(args,"volume_level",volume.getProgress());actMusic("players/cmd/volume_set",args);});
+                apply.setEnabled(!playerId.isEmpty());volumeLine.addView(apply,new LinearLayout.LayoutParams(dp(54),-2));append(deck,volumeLine,6);
+            }
+        }
+        return deck;
+    }
+    private static String musicTime(long seconds){long s=Math.max(0,seconds);return String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}
+    private String musicArtist(JSONObject item){
+        JSONArray artists=item.optJSONArray("artists");
+        if(artists!=null&&artists.optJSONObject(0)!=null)return label(artists.optJSONObject(0).optString("name",""),90);
+        return label(item.optString("artist",item.optString("owner","")),90);
+    }
     private void renderMusicItems(JSONArray items,boolean queue) {
+        LinearLayout list=surface();list.setPadding(dp(11),dp(7),dp(11),dp(7));
         if(items.length()==0) {
-            append(body,word(maBusy?"Loading…":queue?"No queue items to show.":"No items on this page.",14,muted,false),10);return;
+            append(list,word(maBusy?"Loading music…":queue?"No tracks in this queue.":"No items on this page.",14,muted,false),2);
         }
         for(int i=0;i<Math.min(items.length(),MA_PAGE);i++){
             JSONObject row=items.optJSONObject(i);if(row==null)continue;
-            JSONObject item=queue?row.optJSONObject("media_item"):row;
-            if(item==null)item=row;
+            JSONObject item=queue?row.optJSONObject("media_item"):row;if(item==null)item=row;
             final JSONObject selected=item;
-            LinearLayout group=surface();String title=label(item.optString("name",item.optString("title","Unknown")),76);
-            append(group,word(title,15,text,true),0);
-            JSONArray artists=item.optJSONArray("artists");
-            if(artists!=null&&artists.optJSONObject(0)!=null){
-                String artist=label(artists.optJSONObject(0).optString("name",""),60);
-                if(!artist.isEmpty())append(group,word(artist,13,muted,false),2);
-            }
+            String title=label(item.optString("name",item.optString("title","Unknown")),86);
+            LinearLayout entry=horizontal();entry.setMinimumHeight(dp(62));
+            TextView marker=word(queue?String.format(Locale.ROOT,"%02d",i+1):"♫",17,accent,true);marker.setGravity(Gravity.CENTER);
+            marker.setBackground(box(field,9,0));entry.addView(marker,new LinearLayout.LayoutParams(dp(42),dp(42)));
+            LinearLayout copy=vertical();copy.setPadding(dp(10),0,dp(5),0);append(copy,word(title,15,text,true),0);
+            String artist=musicArtist(item);if(!artist.isEmpty())append(copy,word(artist,12,muted,false),3);
+            entry.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
             if(!queue){
-                JSONObject player=maPlayers.get(maPlayer);
-                Button choose=button("Play or queue",false,()->offerMusic(selected,title));
-                choose.setEnabled(player!=null&&player.optBoolean("available",false)&&validMediaUri(item.optString("uri")));
-                append(group,choose,5);
+                JSONObject p=maPlayers.get(maPlayer);
+                Button choose=musicPill("⋮",false,()->offerMusic(selected,title));
+                choose.setContentDescription("Play or queue "+title);
+                choose.setEnabled(p!=null&&p.optBoolean("available",false)&&validMediaUri(item.optString("uri")));
+                entry.addView(choose,new LinearLayout.LayoutParams(dp(48),dp(48)));
             }
-            append(body,group,7);
+            if(i>0){View separator=new View(this);separator.setBackgroundColor(border);list.addView(separator,new LinearLayout.LayoutParams(-1,dp(1)));}
+            append(list,entry,0);
         }
+        append(body,list,8);
     }
     private static boolean validMediaUri(String s) {
         return s!=null&&s.length()<=320&&s.matches("[A-Za-z0-9_.-]{1,65}://(track|album|artist|playlist|radio)/[A-Za-z0-9_./%+~-]+");

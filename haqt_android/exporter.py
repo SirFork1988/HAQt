@@ -178,14 +178,17 @@ class Translator:
         return result
 def portable_appearance(value):
     if not isinstance(value,dict):raise ValueError("Appearance palette must be an object")
-    colors={"background","card","text","muted","primary","accent","border","control"}
-    allowed=colors|{"font_size","radius","font_family"}
+    colors={"background","card","text","muted","primary","accent","border","control","secondary"}
+    allowed=colors|{"font_size","radius","font_family","layout_style"}
     if set(value)-allowed:raise ValueError("Unexpected appearance tokens")
     result={}
     for k,v in value.items():
         if k in colors:
             if not isinstance(v,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",v):raise ValueError("Appearance colors must be literal #RRGGBB values")
             result[k]=v.lower()
+        elif k=="layout_style":
+            if v not in ("standard","segmented"):raise ValueError("Invalid layout style")
+            result[k]=v
         elif k=="font_family":
             if not isinstance(v,str) or not re.fullmatch(r"[A-Za-z0-9 ._-]{0,100}",v):raise ValueError("Invalid portable font family")
             result[k]=v
@@ -194,7 +197,28 @@ def portable_appearance(value):
         else:raise ValueError("Invalid portable appearance size")
     return result
 
-def export_dashboard(doc,app_name,package,music=False,approved=(),appearance=None):
+def portable_lighting_adapter(value):
+    """Explicitly authored script contract, never inferred from custom card JavaScript."""
+    if not isinstance(value,dict) or set(value)!={"contract","script","entities"} or value.get("contract")!="haqt-static-v1":
+        raise ValueError("Invalid lighting adapter contract")
+    script=value.get("script");entities=value.get("entities")
+    if not entity(script) or not script.startswith("script.") or not isinstance(entities,list) or not 1<=len(entities)<=96 or not all(entity(e) and e.startswith("light.") for e in entities) or len(set(entities))!=len(entities):
+        raise ValueError("Invalid explicitly reviewed lighting adapter targets")
+    return {"contract":"haqt-static-v1","script":script,"entities":list(entities)}
+
+def dashboard_light_entities(dashboards):
+    result=set()
+    def walk(x):
+        if isinstance(x,dict):
+            e=x.get("entity")
+            if entity(e) and e.startswith("light."):result.add(e)
+            for k in ("views","cards","card","entities"):walk(x.get(k))
+        elif isinstance(x,list):
+            for child in x:walk(child)
+    walk(dashboards)
+    return result
+
+def export_dashboard(doc,app_name,package,music=False,approved=(),appearance=None,lighting_adapter=None):
     name=literal_label(app_name,80)
     if not name or not name.strip():raise ValueError("Enter a plain, non-secret application name")
     if not isinstance(doc,dict):raise ValueError("Dashboard JSON object required")
@@ -207,5 +231,9 @@ def export_dashboard(doc,app_name,package,music=False,approved=(),appearance=Non
     manifest={"schema":SCHEMA_VERSION,"app":{"name":name,"package":package_name(package)},"capabilities":{"music_assistant":bool(music)},"dashboards":dashboards,
               "compatibility":{"exported_cards":dict(t.counts),"omitted":dict(t.issues)}}
     if appearance is not None:manifest["appearance"]=portable_appearance(appearance)
+    if lighting_adapter is not None:
+        adapter=portable_lighting_adapter(lighting_adapter)
+        if not set(adapter["entities"])<=dashboard_light_entities(dashboards):raise ValueError("Lighting adapter targets must appear in exported dashboard")
+        manifest["lighting_adapter"]=adapter
     if not dashboards or not any(v["cards"] for d in dashboards for v in d["views"]):raise ValueError("No compatible cards to export")
     return manifest,report
