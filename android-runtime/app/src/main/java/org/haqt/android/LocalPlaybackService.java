@@ -101,7 +101,7 @@ public final class LocalPlaybackService extends Service {
     private DashboardSample dashboard;
     private long lastDashboardRead=-1;
     private boolean dashboardBusy;
-    private String lastMetadataKey="";
+    private String lastMetadataKey="",lastNotificationKey="";
     private long lastPublishedAt=-1;
     private final Runnable dashboardTick=this::pollDashboard;
     private int lastSessionState=-1;
@@ -328,8 +328,9 @@ public final class LocalPlaybackService extends Service {
         long now=SystemClock.elapsedRealtime();
         boolean fresh=dashboard!=null&&(dashboard.timeline==null||!dashboard.timeline.staleAt(now));
         long sampleAt=fresh?dashboard.at:-1;
+        String previousMetadataKey=lastMetadataKey;
         syncMediaMetadata();
-        if(state!=lastSessionState||active!=lastSessionActive||sampleAt!=lastPublishedAt){
+        if(state!=lastSessionState||active!=lastSessionActive||sampleAt!=lastPublishedAt||!previousMetadataKey.equals(lastMetadataKey)){
             long actions=active?PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|
                 PlaybackState.ACTION_STOP|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS:0;
             PlaybackState value;
@@ -340,6 +341,26 @@ public final class LocalPlaybackService extends Service {
             if(active!=lastSessionActive)mediaSession.setActive(active);
             lastSessionState=state;lastSessionActive=active;lastPublishedAt=sampleAt;
         }
+        syncMediaNotification();
+    }
+    // Android SystemUI reloads media-card metadata when the media notification
+    // is posted/updated. Keep the existing foreground ID and session token;
+    // repost after both metadata and playback state have been written. Do not
+    // churn the notification for progress samples or periodically re-activate.
+    private String notificationKey(){
+        return new JSONArray().put(lastSessionActive).put(lastSessionState).put(lastMetadataKey).toString();
+    }
+    private void syncMediaNotification(){
+        if(running!=this||mediaSession==null)return;
+        String key=notificationKey();
+        if(key.equals(lastNotificationKey))return;
+        try{
+            NotificationManager manager=getSystemService(NotificationManager.class);
+            if(manager==null)return;
+            manager.notify(NOTIFICATION,notification());
+            lastNotificationKey=key;
+            android.util.Log.d("HAQtLocalDevice","Media notification refreshed");
+        }catch(RuntimeException e){android.util.Log.w("HAQtLocalDevice","Media notification refresh not confirmed");}
     }
     // Android transport callbacks are explicit media-control inputs. Re-resolve the exact SDK
     // identity before every command; no default player, remote target, speculative retry or startup play.
@@ -359,7 +380,7 @@ public final class LocalPlaybackService extends Service {
         });}catch(java.util.concurrent.RejectedExecutionException e){mediaBusy.set(false);}
     }
     private void releaseMediaSession(){
-        closeDashboard();lastMetadataKey="";
+        closeDashboard();lastMetadataKey="";lastNotificationKey="";
         if(mediaSession!=null){mediaSession.setActive(false);mediaSession.release();mediaSession=null;}
         lastSessionState=-1;lastSessionActive=false;
     }
@@ -418,7 +439,7 @@ public final class LocalPlaybackService extends Service {
             Notification notification=notification();
             if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(NOTIFICATION,notification);
-            running=this;
+            running=this;lastNotificationKey=notificationKey();
             // Foreground notification is established before allocating audio or opening a socket.
             LIFETIME.begin((api,listener)->LocalDevice.create(getApplicationContext(),api.origin,api.localPlayerToken(),
                 proof->{try{if(!LIFETIME.authorized(api))throw new IllegalStateException("Local playback disabled");api.approveLocalPairing(proof);}catch(Exception e){throw new IllegalStateException("Local pairing failed");}},
@@ -433,9 +454,13 @@ public final class LocalPlaybackService extends Service {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,2,new Intent(this,LocalPlaybackService.class)
             .setAction(ACTION_STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        DashboardSample current=lastSessionActive?dashboard:null;
+        boolean hasTrack=current!=null&&!current.title.isEmpty();
+        String title=hasTrack?current.title:"HAQt • This Device enabled";
+        String subtitle=hasTrack?(!current.artist.isEmpty()?current.artist:current.album):"Background playback is enabled. Stop disconnects this phone.";
         return new Notification.Builder(this,CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("HAQt • This Device enabled")
-            .setContentText("Background playback is enabled. Stop disconnects this phone.")
+            .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title)
+            .setContentText(subtitle)
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_TRANSPORT)
             .setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken()))

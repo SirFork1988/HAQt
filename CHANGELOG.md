@@ -28,6 +28,12 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Android v15 (0.1.14-alpha-local) — 2026-12-28
+
+- Refresh the existing Android foreground media notification after writing current track identity, title, artist, duration or playback-state changes to the same MediaSession. SystemUI can reload the current lock-screen media card on notification updates instead of retaining its original placeholder or previous track.
+- Preserve the existing notification ID, session token, private visibility, and Stop / disable action. Mere position ticks do not repost notifications; late samples from an obsolete player cannot replace current metadata. No new playback commands, audio routing, extra polling or permissions.
+- Regression test reproduces V14's unchanged notification and verifies track transitions, unchanged progress-only notifications, target invalidation and same-token delivery. Actual lock-screen rendering still needs device acceptance.
+
 ## Android v14 (0.1.13-alpha-local) — 2026-12-28
 
 - Supply the native local MediaSession with the actual player track title, artist and album, known duration in milliseconds, and a monotonic playback position/speed, including pause and stale-timing handling. The same verified phone identity is used throughout; old player metadata cannot label a different queue item.
