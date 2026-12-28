@@ -15,6 +15,8 @@ import io.music_assistant.sendspin.android.ElapsedRealtimeClock
 import io.music_assistant.sendspin.android.connectivityOnline
 import io.music_assistant.sendspin.android.sendspinAudioDispatcher
 import io.music_assistant.sendspin.api.AudioCodec
+import io.music_assistant.sendspin.api.AudioPhase
+import io.music_assistant.sendspin.api.StopCause
 import io.music_assistant.sendspin.api.DeviceInfo
 import io.music_assistant.sendspin.api.Endpoint
 import io.music_assistant.sendspin.api.LocalPlayerConfig
@@ -59,6 +61,13 @@ class LocalDeviceBridge(
     private var player: SdkPlayer? = null
     private var lastId: String? = null
     private var lastStatus: String? = null
+    private var lastAudio = LocalDevice.AudioState.IDLE
+    private var sinkProblem: LocalDevice.AudioState? = null
+    private fun reportAudio(value: LocalDevice.AudioState) {
+        if (closed.get() || lastAudio == value) return
+        lastAudio = value
+        try { listener.onAudioState(value) } catch (e: Exception) { LocalDeviceDiagnostics.failure("audio-state",e) }
+    }
 
     private fun status(value: String, id: String?) {
         if (closed.get()) return
@@ -127,6 +136,20 @@ class LocalDeviceBridge(
                         is PlayerState.Failed -> "This Device failed: " + state.cause.name
                         PlayerState.Disabled -> "This Device disabled"
                     }
+                    val audio = when (state) {
+                        is PlayerState.Connected -> state.audio
+                        is PlayerState.Reconnecting -> state.audio
+                        else -> null
+                    }
+                    if (audio != null) {
+                        val phase = when {
+                            audio.starved && audio.phase == AudioPhase.Playing -> LocalDevice.AudioState.BUFFERING
+                            audio.phase == AudioPhase.Playing -> LocalDevice.AudioState.PLAYING
+                            audio.phase == AudioPhase.Buffering -> LocalDevice.AudioState.BUFFERING
+                            else -> sinkProblem ?: LocalDevice.AudioState.IDLE
+                        }
+                        reportAudio(phase)
+                    } else reportAudio(if (state is PlayerState.Failed) LocalDevice.AudioState.FAILED else LocalDevice.AudioState.IDLE)
                     if (lastStatus != message || lastId != id) {
                         lastStatus = message
                         lastId = id
@@ -136,8 +159,20 @@ class LocalDeviceBridge(
             }
             localScope.launch {
                 sdk.events.collect { event ->
-                    if (!closed.get() && event == PlayerEvent.ServerRefreshNeeded) {
-                        status("Refreshing This Device registration", lastId)
+                    if (closed.get()) return@collect
+                    when (event) {
+                        PlayerEvent.ServerRefreshNeeded -> status("Refreshing This Device registration", lastId)
+                        is PlayerEvent.PlaybackStarted -> { sinkProblem = null; reportAudio(LocalDevice.AudioState.PLAYING) }
+                        is PlayerEvent.PlaybackStopped -> {
+                            sinkProblem = when(event.cause) {
+                                StopCause.FocusLost -> LocalDevice.AudioState.INTERRUPTED
+                                StopCause.SinkFailed, StopCause.Starved -> LocalDevice.AudioState.FAILED
+                                else -> null
+                            }
+                            reportAudio(sinkProblem ?: LocalDevice.AudioState.IDLE)
+                        }
+                        PlayerEvent.FocusRegained -> { sinkProblem = null; reportAudio(LocalDevice.AudioState.IDLE) }
+                        else -> Unit
                     }
                 }
             }

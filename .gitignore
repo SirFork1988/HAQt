@@ -26,3 +26,7 @@ haqt-dashboard.json
 *dashboard-manifest*.json
 *approved-actions*.json
 local.properties
+
+# Local Android build caches
+.gradle/
+.kotlin/

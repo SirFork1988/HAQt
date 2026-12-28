@@ -6,7 +6,11 @@ import android.content.Context;
  * Gradle builds include the pinned official Sendspin implementation. */
 public interface LocalDevice extends AutoCloseable {
     interface Pairer { void approve(String proof); }
-    interface Listener { void onStatus(String status, String playerId); }
+    enum AudioState { IDLE, BUFFERING, PLAYING, INTERRUPTED, FAILED }
+    interface Listener {
+        void onStatus(String status, String playerId);
+        default void onAudioState(AudioState state) {}
+    }
     @Override void close();
     static boolean supported() {
         try { return LocalDevice.class.isAssignableFrom(Class.forName("org.haqt.android.LocalDeviceBridge")); }

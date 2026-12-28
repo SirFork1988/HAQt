@@ -234,7 +234,7 @@ def build_apk(manifest_path,template,out,keystore,alias,store_password,key_passw
             elif tools["gradle"]:gradle=[tools["gradle"]]
             else:raise BuildError("Runtime has no Gradle wrapper and Gradle is not installed")
             runner(gradle+["--no-daemon"]+([] if allow_downloads else ["--offline"])+[":app:assembleRelease",
-                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=9"],cwd=work,env=env)
+                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=10"],cwd=work,env=env)
             unsigned=work/"app"/"build"/"outputs"/"apk"/"release"/"app-release-unsigned.apk"
         else:raise BuildError("Unknown build method")
         if not unsigned.is_file() or unsigned.is_symlink():raise BuildError("Unsigned release APK was not produced")

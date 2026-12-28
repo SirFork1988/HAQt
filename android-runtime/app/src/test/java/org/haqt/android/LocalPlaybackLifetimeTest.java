@@ -65,4 +65,25 @@ public class LocalPlaybackLifetimeTest {
         int[] opens={0};life.begin((api,listener)->{opens[0]++;return new Fake();});
         assertEquals(0,opens[0]);
     }
+    @Test public void mediaSessionUsesSinkStateAndOnlyCurrentSelectedIdentity(){
+        LocalPlaybackLifetime life=new LocalPlaybackLifetime(Runnable::run,()->{});
+        Observer obs=new Observer();life.attach(API,obs);
+        LocalDevice.Listener[] callback={null};
+        assertTrue(life.request(API));
+        life.begin((api,listener)->{callback[0]=listener;return new Fake();});
+        callback[0].onStatus("This Device connected","synthetic-player");
+        assertNull(life.transportTarget());
+        life.setSelected(API,true);
+        LocalPlaybackLifetime.Target target=life.transportTarget();
+        assertNotNull(target);assertTrue(life.current(target));
+        assertEquals(LocalDevice.AudioState.IDLE,obs.snapshot.audio);
+        callback[0].onAudioState(LocalDevice.AudioState.PLAYING);
+        assertEquals(LocalDevice.AudioState.PLAYING,obs.snapshot.audio);
+        callback[0].onAudioState(LocalDevice.AudioState.INTERRUPTED);
+        assertEquals(LocalDevice.AudioState.INTERRUPTED,obs.snapshot.audio);
+        life.setSelected(API,false);assertFalse(life.current(target));
+        life.stop("This Device disabled");
+        callback[0].onAudioState(LocalDevice.AudioState.PLAYING);
+        assertEquals(LocalDevice.AudioState.IDLE,obs.snapshot.audio);
+    }
 }

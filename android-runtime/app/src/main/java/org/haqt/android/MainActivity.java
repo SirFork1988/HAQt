@@ -64,6 +64,7 @@ public final class MainActivity extends Activity {
     private int registrationRetries=0;
     private final Runnable localRegistrationRetry=()->{if(this.active&&this.showMusic&&localDeviceWanted&&!localProtocolId.isEmpty())refreshMusic(false);};
     private String localDeviceStatus="This Device disabled";
+    private LocalDevice.AudioState localAudioState=LocalDevice.AudioState.IDLE;
     private boolean requirePlayerChoice=false;
     private final ExecutorService musicWorker=Executors.newSingleThreadExecutor();
     private boolean maCommandBusy=false;
@@ -1567,6 +1568,17 @@ public final class MainActivity extends Activity {
         Button output=musicPill(p==null?"Choose player":(maPlayer.equals(localDeviceId)?"This Device":label(p.optString("name","Player"),24))+"  ▾",false,()->chooseMusicPlayer());
         output.setContentDescription("Choose playback player");cap.addView(output,new LinearLayout.LayoutParams(-2,-2));append(deck,cap,0);
         if(localDeviceWanted||!localDeviceStatus.equals("This Device disabled"))append(deck,word(localDeviceStatus,12,muted,false),4);
+        if(localDeviceWanted&&maPlayer.equals(localDeviceId)&&!localDeviceId.isEmpty()){
+            String audio;
+            switch(localAudioState){
+                case PLAYING:audio="Local audio pipeline playing";break;
+                case BUFFERING:audio="Local audio buffering";break;
+                case INTERRUPTED:audio="Local audio interrupted • use Play to retry";break;
+                case FAILED:audio="Local audio output failed • use Play to retry";break;
+                default:audio="Local audio idle";
+            }
+            append(deck,word(audio+" · "+LocalPlaybackService.outputHint(this),12,muted,false),3);
+        }
         JSONObject current=maActiveQueue==null?null:maActiveQueue.optJSONObject("current_item");
         JSONObject media=current==null?(p==null?null:p.optJSONObject("current_media")):current.optJSONObject("media_item");
         if(media==null)media=current;
@@ -1980,6 +1992,7 @@ public final class MainActivity extends Activity {
     private void observeLocalPlayback(LocalPlaybackLifetime.Snapshot snapshot){
         if(!active||isDestroyed())return;
         boolean wasWanted=localDeviceWanted;String oldProtocol=localProtocolId;
+        LocalDevice.AudioState oldAudio=localAudioState;localAudioState=snapshot.audio;
         localDeviceWanted=snapshot.enabled;
         if(!snapshot.enabled){
             if(wasWanted||!localDeviceId.isEmpty()){clearConfirmedLocalDevice(false);maGeneration++;maBusy=false;lastMaPlayersRead=-1;}
@@ -1995,6 +2008,7 @@ public final class MainActivity extends Activity {
         else if(localDeviceId.isEmpty())localDeviceStatus="This Device connected; waiting for MA registration";
         // Reattaching with the same verified protocol identity does not clear
         // confirmed selection or trigger a fresh registration.
+        if(showMusic&&oldAudio!=localAudioState)requestPassiveRender();
         if(showMusic&&(!wasWanted||!oldProtocol.equals(localProtocolId)||localDeviceId.isEmpty())){
             maGeneration++;maBusy=false;lastMaPlayersRead=-1;requestPassiveRender();refreshMusic(false);
         }
@@ -2149,6 +2163,12 @@ public final class MainActivity extends Activity {
                     changed=!Objects.equals(oldLocalStatus,localDeviceStatus)||(force&&!browseOnly)||!musicUiFingerprint(maPlayers,maPlayer,maActiveQueue).equals(musicUiFingerprint(result.players,result.player,result.queue))||
                          (queuePage&&!maQueue.toString().equals(result.rows.toString()));
                     maPlayers.clear();maPlayers.putAll(result.players);maPlayer=result.player;maActiveQueue=result.queue;
+                    if(!localDeviceId.isEmpty()&&maPlayer.equals(localDeviceId)){
+                        JSONObject item=maActiveQueue==null?null:maActiveQueue.optJSONObject("current_item");
+                        JSONObject mediaItem=item==null?null:item.optJSONObject("media_item");
+                        if(mediaItem==null)mediaItem=item;
+                        if(mediaItem!=null)LocalPlaybackService.updateMetadata(musicApi,mediaItem.optString("name",""),musicArtist(mediaItem));
+                    }
                     if(result.refreshedPlayers)lastMaPlayersRead=android.os.SystemClock.elapsedRealtime();
                     if(queuePage)maQueue=result.rows;
                     setMusicStatus("Connected • "+maPlayers.size()+" Music Assistant players");

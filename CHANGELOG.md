@@ -28,6 +28,13 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Android 0.1.9-alpha-local (version code 10) — 2026-12-27
+
+- Register an Android local-media MediaSession for the selected, verified Sendspin phone player; expose actual SDK playback phase and current track metadata. This addresses a missing media-session integration observed during ordinary Bluetooth car testing.
+- Media-session Play, Pause, Skip and Stop resolve the exact authenticated local player again before sending a command; never retarget to a room speaker or retry an uncertain mutation.
+- Show local audio pipeline state and available Bluetooth media output independently of the server queue's progress. No forced Bluetooth routing, auto-start, added Bluetooth permissions or claims of Android Auto browsing support.
+- Android unit tests pass; actual vehicle audio and media controls need a physical retest.
+
 ## Native Home Tools — desktop and Android v9 (0.1.8-alpha-local) — 2026-12-27
 
 - Native History and Activity/logbook with selected entity and bounded date window, recorded state rows and numeric history plots.

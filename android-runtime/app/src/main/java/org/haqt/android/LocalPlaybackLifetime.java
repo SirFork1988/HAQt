@@ -11,8 +11,9 @@ final class LocalPlaybackLifetime {
     static final class Snapshot {
         final boolean enabled,selectedLocal;
         final String status,protocolId;
-        Snapshot(boolean enabled,boolean selectedLocal,String status,String protocolId) {
-            this.enabled=enabled;this.selectedLocal=selectedLocal;this.status=status;this.protocolId=protocolId;
+        final LocalDevice.AudioState audio;
+        Snapshot(boolean enabled,boolean selectedLocal,String status,String protocolId,LocalDevice.AudioState audio) {
+            this.enabled=enabled;this.selectedLocal=selectedLocal;this.status=status;this.protocolId=protocolId;this.audio=audio;
         }
     }
     private final Runnable onChange;
@@ -21,9 +22,22 @@ final class LocalPlaybackLifetime {
     private MusicApi observerApi;
     private LocalDevice device;
     private volatile boolean requested;
-    private boolean selectedLocal;
-    private int generation;
-    private String status="This Device disabled",protocolId="";
+    private volatile boolean selectedLocal;
+    private volatile int generation,transportEpoch;
+    private String status="This Device disabled";
+    private volatile String protocolId="";
+    private LocalDevice.AudioState audio=LocalDevice.AudioState.IDLE;
+    static final class Target {
+        final MusicApi api; final String protocolId; final int epoch;
+        Target(MusicApi api,String protocolId,int epoch){this.api=api;this.protocolId=protocolId;this.epoch=epoch;}
+    }
+    Target transportTarget(){
+        MusicApi api=sessionApi;String id=protocolId;int epoch=transportEpoch;
+        return requested&&selectedLocal&&api!=null&&!id.isEmpty()?new Target(api,id,epoch):null;
+    }
+    boolean current(Target t){return t!=null&&requested&&selectedLocal&&t.api==sessionApi&&t.epoch==transportEpoch&&t.protocolId.equals(protocolId);}
+    Snapshot sessionSnapshot(){return new Snapshot(requested,selectedLocal,status,protocolId,audio);}
+
     private WeakReference<Observer> observer=new WeakReference<>(null);
 
     LocalPlaybackLifetime(Dispatch dispatch,Runnable onChange) {
@@ -37,14 +51,17 @@ final class LocalPlaybackLifetime {
     boolean request(MusicApi api) {
         if(api==null)return false;
         if(requested)return same(sessionApi,api);
-        sessionApi=api;requested=true;selectedLocal=false;protocolId="";status="Connecting This Device";generation++;
+        sessionApi=api;requested=true;selectedLocal=false;protocolId="";audio=LocalDevice.AudioState.IDLE;status="Connecting This Device";generation++;transportEpoch++;
         publish();return true;
     }
     void begin(Factory factory) {
         if(!requested||device!=null)return;
         final int ticket=generation;
         try {
-            LocalDevice next=factory.open(sessionApi,(state,id)->dispatch.post(()->update(ticket,state,id)));
+            LocalDevice next=factory.open(sessionApi,new LocalDevice.Listener(){
+                @Override public void onStatus(String state,String id){dispatch.post(()->update(ticket,state,id));}
+                @Override public void onAudioState(LocalDevice.AudioState state){dispatch.post(()->updateAudio(ticket,state));}
+            });
             if(ticket!=generation||!requested){if(next!=null)next.close();return;}
             if(next==null)throw new IllegalStateException("No playback backend");
             device=next;
@@ -58,14 +75,20 @@ final class LocalPlaybackLifetime {
             stop(state);return;
         }
         status=state==null?"This Device connecting":state;
-        protocolId=id==null?"":id;publish();
+        String next=id==null?"":id;
+        if(!protocolId.equals(next)){transportEpoch++;protocolId=next;}
+        publish();
+    }
+    private void updateAudio(int ticket,LocalDevice.AudioState state){
+        if(ticket!=generation||!requested||state==null||state==audio)return;
+        audio=state;publish();
     }
     void setSelected(MusicApi api,boolean selected) {
-        if(requested&&same(sessionApi,api))selectedLocal=selected;
+        if(requested&&same(sessionApi,api)&&selectedLocal!=selected){selectedLocal=selected;transportEpoch++;publish();}
     }
     Snapshot forApi(MusicApi api) {
-        if(!requested||same(api,sessionApi))return new Snapshot(requested,selectedLocal,status,protocolId);
-        return new Snapshot(false,false,"This Device disabled","");
+        if(!requested||same(api,sessionApi))return new Snapshot(requested,selectedLocal,status,protocolId,audio);
+        return new Snapshot(false,false,"This Device disabled","",LocalDevice.AudioState.IDLE);
     }
     void attach(MusicApi api,Observer target) {
         observerApi=api;observer=new WeakReference<>(target);
@@ -76,7 +99,7 @@ final class LocalPlaybackLifetime {
     }
     void stop(String reason) {
         LocalDevice old=device;device=null;requested=false;selectedLocal=false;protocolId="";
-        status=reason;sessionApi=null;generation++;
+        status=reason;sessionApi=null;audio=LocalDevice.AudioState.IDLE;generation++;transportEpoch++;
         if(old!=null)try{old.close();}catch(Exception | LinkageError error){LocalDeviceDiagnostics.failure("cleanup",error);}
         publish();
     }

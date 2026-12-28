@@ -23,7 +23,7 @@ final class MusicApi {
         "metadata/get_track_lyrics","music/search","music/genres/tracks","music/albums/album_tracks","music/artists/artist_tracks","music/artists/artist_albums","music/artists/get","music/playlists/playlist_tracks",
         "music/playlists/library_items","music/artists/library_items","music/albums/library_items",
         "music/tracks/library_items","music/radios/library_items","players/cmd/previous","players/cmd/next",
-        "players/cmd/play_pause","players/cmd/stop","players/cmd/volume_set","sendspin/pair_web_player"));
+        "players/cmd/play","players/cmd/pause","players/cmd/play_pause","players/cmd/stop","players/cmd/volume_set","sendspin/pair_web_player"));
     MusicApi(String origin,String token) {
         this.origin=HomeApi.normalizeOrigin(origin);
         if(token==null||token.length()<12||token.length()>4096||!token.matches("[a-zA-Z0-9._~+/=-]+"))
