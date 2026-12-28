@@ -6,8 +6,8 @@ android {
         applicationId = providers.gradleProperty("haqtApplicationId").orElse("org.example.haqtlocalprototype").get()
         minSdk = 28
         targetSdk = 35
-        versionCode = providers.gradleProperty("haqtVersionCode").orElse("11").get().toInt()
-        versionName = providers.gradleProperty("haqtVersionName").orElse("0.1.10-alpha-local").get()
+        versionCode = providers.gradleProperty("haqtVersionCode").orElse("12").get().toInt()
+        versionName = providers.gradleProperty("haqtVersionName").orElse("0.1.11-alpha-local").get()
         manifestPlaceholders["haqtAppName"] = providers.gradleProperty("haqtAppName").orElse("HAQt").get()
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

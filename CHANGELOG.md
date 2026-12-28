@@ -28,6 +28,12 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Android v12 (0.1.11-alpha-local) — 2026-12-28
+
+- Keep the foreground Sendspin streaming pipeline awake using playback-scoped partial CPU and Wi-Fi locks; release on idle, focus interruption, failure, disable and service teardown. A stalled buffering phase releases after 60 seconds.
+- Record privacy-safe SDK stop causes and stream power phase for debugging. Does not pin the UI, force the display awake, bypass battery policy, or restart playback after a forced stop/process death.
+- Android idle/Doze behavior still requires a physical locked-screen cellular and Wi-Fi test. If the OS restricts background access, use the app battery settings.
+
 ## Native Music item actions — desktop/HAMC and Android v11 (0.1.10-alpha-local) — 2026-12-27
 
 - Expanded item menus on Android, desktop and fullscreen HAMC with play now, play next, queue additions, shuffle where relevant, and native provider-gated Endless Mix.

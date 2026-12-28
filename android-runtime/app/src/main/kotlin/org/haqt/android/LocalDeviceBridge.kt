@@ -164,6 +164,7 @@ class LocalDeviceBridge(
                         PlayerEvent.ServerRefreshNeeded -> status("Refreshing This Device registration", lastId)
                         is PlayerEvent.PlaybackStarted -> { sinkProblem = null; reportAudio(LocalDevice.AudioState.PLAYING) }
                         is PlayerEvent.PlaybackStopped -> {
+                            android.util.Log.i("HAQtLocalDevice", "SDK playback stopped: " + event.cause.name)
                             sinkProblem = when(event.cause) {
                                 StopCause.FocusLost -> LocalDevice.AudioState.INTERRUPTED
                                 StopCause.SinkFailed, StopCause.Starved -> LocalDevice.AudioState.FAILED

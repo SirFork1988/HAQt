@@ -47,4 +47,50 @@ public class LocalPlaybackServiceTest {
         assertEquals(android.media.session.PlaybackState.STATE_ERROR,LocalPlaybackService.playbackState(LocalDevice.AudioState.FAILED));
         controller.destroy();
     }
+    @Test public void streamingPowerTracksActualAudioAndReleasesOnPauseAndDestroy() throws Exception {
+        ServiceController<LocalPlaybackService> controller=Robolectric.buildService(LocalPlaybackService.class).create();
+        LocalPlaybackService service=controller.get();
+        java.lang.reflect.Method sync=LocalPlaybackService.class.getDeclaredMethod("syncStreamPower",LocalPlaybackLifetime.Snapshot.class);
+        sync.setAccessible(true);
+        java.lang.reflect.Field cpu=LocalPlaybackService.class.getDeclaredField("streamWakeLock");
+        java.lang.reflect.Field wifi=LocalPlaybackService.class.getDeclaredField("streamWifiLock");
+        cpu.setAccessible(true);wifi.setAccessible(true);
+        // Audio is local even if the UI selects another player.
+        sync.invoke(service,new LocalPlaybackLifetime.Snapshot(true,false,"Connected","id",LocalDevice.AudioState.BUFFERING));
+        android.os.PowerManager.WakeLock wake=(android.os.PowerManager.WakeLock)cpu.get(service);
+        android.net.wifi.WifiManager.WifiLock radio=(android.net.wifi.WifiManager.WifiLock)wifi.get(service);
+        assertTrue(wake.isHeld());assertTrue(radio.isHeld());
+        sync.invoke(service,new LocalPlaybackLifetime.Snapshot(true,false,"Connected","id",LocalDevice.AudioState.PLAYING));
+        assertSame(wake,cpu.get(service));assertSame(radio,wifi.get(service));
+        sync.invoke(service,new LocalPlaybackLifetime.Snapshot(true,true,"Connected","id",LocalDevice.AudioState.IDLE));
+        assertFalse(wake.isHeld());assertFalse(radio.isHeld());
+        sync.invoke(service,new LocalPlaybackLifetime.Snapshot(true,true,"Connected","id",LocalDevice.AudioState.PLAYING));
+        wake=(android.os.PowerManager.WakeLock)cpu.get(service);
+        radio=(android.net.wifi.WifiManager.WifiLock)wifi.get(service);
+        assertTrue(wake.isHeld());assertTrue(radio.isHeld());
+        controller.destroy();
+        assertFalse(wake.isHeld());assertFalse(radio.isHeld());
+    }
+    @Test public void stalledBufferExpiresAndNeverReacquiresUntilPlaybackChanges() throws Exception {
+        ServiceController<LocalPlaybackService> controller=Robolectric.buildService(LocalPlaybackService.class).create();
+        LocalPlaybackService service=controller.get();
+        java.lang.reflect.Method sync=LocalPlaybackService.class.getDeclaredMethod("syncStreamPower",LocalPlaybackLifetime.Snapshot.class);
+        sync.setAccessible(true);
+        java.lang.reflect.Field cpu=LocalPlaybackService.class.getDeclaredField("streamWakeLock");
+        java.lang.reflect.Field wifi=LocalPlaybackService.class.getDeclaredField("streamWifiLock");
+        cpu.setAccessible(true);wifi.setAccessible(true);
+        LocalPlaybackLifetime.Snapshot buffer=new LocalPlaybackLifetime.Snapshot(true,true,"Connected","id",LocalDevice.AudioState.BUFFERING);
+        sync.invoke(service,buffer);
+        android.os.PowerManager.WakeLock wake=(android.os.PowerManager.WakeLock)cpu.get(service);
+        android.net.wifi.WifiManager.WifiLock radio=(android.net.wifi.WifiManager.WifiLock)wifi.get(service);
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61));
+        assertFalse(wake.isHeld());assertFalse(radio.isHeld());
+        sync.invoke(service,buffer);
+        assertNull(cpu.get(service));assertNull(wifi.get(service));
+        sync.invoke(service,new LocalPlaybackLifetime.Snapshot(true,true,"Connected","id",LocalDevice.AudioState.PLAYING));
+        assertTrue(((android.os.PowerManager.WakeLock)cpu.get(service)).isHeld());
+        sync.invoke(service,new LocalPlaybackLifetime.Snapshot(true,true,"Connected","id",LocalDevice.AudioState.INTERRUPTED));
+        assertNull(cpu.get(service));assertNull(wifi.get(service));
+        controller.destroy();
+    }
 }

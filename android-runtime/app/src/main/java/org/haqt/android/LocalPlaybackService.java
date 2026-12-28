@@ -13,6 +13,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.net.wifi.WifiManager;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -36,6 +38,59 @@ public final class LocalPlaybackService extends Service {
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private static LocalPlaybackService running;
     private MediaSession mediaSession;
+    private PowerManager.WakeLock streamWakeLock;
+    private WifiManager.WifiLock streamWifiLock;
+    private LocalDevice.AudioState streamPhase=LocalDevice.AudioState.IDLE;
+    private final Runnable bufferDeadline=()->{
+        if(streamPhase==LocalDevice.AudioState.BUFFERING)releaseStreamPower();
+    };
+    // Keep only the network/audio pipeline awake, not the display or UI.
+    // One owner, no reference-count accumulation; a stalled buffer has a finite budget.
+    @SuppressWarnings("deprecation")
+    private void syncStreamPower(LocalPlaybackLifetime.Snapshot snap){
+        LocalDevice.AudioState phase=snap.enabled?snap.audio:LocalDevice.AudioState.IDLE;
+        if(phase==streamPhase)return;
+        streamPhase=phase;
+        MAIN.removeCallbacks(bufferDeadline);
+        if(phase!=LocalDevice.AudioState.PLAYING&&phase!=LocalDevice.AudioState.BUFFERING){
+            releaseStreamPower();return;
+        }
+        try{
+            if(streamWakeLock==null){
+                PowerManager power=getSystemService(PowerManager.class);
+                if(power!=null){
+                    streamWakeLock=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"HAQt:SendspinStream");
+                    streamWakeLock.setReferenceCounted(false);
+                    streamWakeLock.acquire();
+                }
+            }
+        }catch(RuntimeException e){android.util.Log.w("HAQtLocalDevice","Streaming CPU lock unavailable");}
+        try{
+            if(streamWifiLock==null){
+                WifiManager wifi=getApplicationContext().getSystemService(WifiManager.class);
+                if(wifi!=null){
+                    streamWifiLock=wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"HAQt:SendspinStream");
+                    streamWifiLock.setReferenceCounted(false);
+                    streamWifiLock.acquire();
+                }
+            }
+        }catch(RuntimeException e){android.util.Log.w("HAQtLocalDevice","Streaming Wi-Fi lock unavailable");}
+        if(phase==LocalDevice.AudioState.BUFFERING)MAIN.postDelayed(bufferDeadline,60000);
+        android.util.Log.i("HAQtLocalDevice","Stream power phase: "+phase.name());
+    }
+    private void releaseStreamPower(){
+        MAIN.removeCallbacks(bufferDeadline);
+        if(streamWakeLock!=null){
+            try{if(streamWakeLock.isHeld())streamWakeLock.release();}
+            catch(RuntimeException e){android.util.Log.w("HAQtLocalDevice","Streaming CPU lock release failed");}
+            finally{streamWakeLock=null;}
+        }
+        if(streamWifiLock!=null){
+            try{if(streamWifiLock.isHeld())streamWifiLock.release();}
+            catch(RuntimeException e){android.util.Log.w("HAQtLocalDevice","Streaming Wi-Fi lock release failed");}
+            finally{streamWifiLock=null;}
+        }
+    }
     private final ExecutorService mediaCommands=Executors.newSingleThreadExecutor();
     private final AtomicBoolean mediaBusy=new AtomicBoolean(false);
     private String mediaTitle="",mediaArtist="";
@@ -161,7 +216,7 @@ public final class LocalPlaybackService extends Service {
         context.stopService(new Intent(context,LocalPlaybackService.class));
     }
     private static void changed() {
-        if(running!=null){if(!LIFETIME.requested())running.stopForegroundSession();else running.syncMediaSession();}
+        if(running!=null){if(!LIFETIME.requested())running.stopForegroundSession();else {running.syncStreamPower(LIFETIME.sessionSnapshot());running.syncMediaSession();}}
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
@@ -210,12 +265,13 @@ public final class LocalPlaybackService extends Service {
     }
     private void stopForegroundSession(){
         if(running==this)running=null;
+        releaseStreamPower();
         releaseMediaSession();
         stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){
         if(running==this){running=null;LIFETIME.stop("This Device disabled");}
-        releaseMediaSession();mediaCommands.shutdownNow();
+        releaseStreamPower();releaseMediaSession();mediaCommands.shutdownNow();
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }
