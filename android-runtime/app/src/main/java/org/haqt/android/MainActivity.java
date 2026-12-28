@@ -116,6 +116,7 @@ public final class MainActivity extends Activity {
     private long lastMaPlayersRead=-1;
     private TextView maStatusView, maProgressText;
     private ProgressBar maProgressBar;
+    private LinearLayout maDeckView,maOptionsView;
     private NowPlayingTimeline maTimeline;
     private String maRenderedTimelineKey="",maSeekDraftKey="";
     private int maSeekDraftPosition=-1;
@@ -134,7 +135,7 @@ public final class MainActivity extends Activity {
         if(musicForeground&&active&&showMusic&&music){handler.post(nowPlayingPoll);handler.post(timelineTick);}
     }
     private void closeMusicReads(){
-        handler.removeCallbacks(nowPlayingPoll);handler.removeCallbacks(timelineTick);
+        handler.removeCallbacks(nowPlayingPoll);handler.removeCallbacks(timelineTick);handler.removeCallbacks(playbackRender);
         maGeneration++;maBusy=false;lastMaPlayersRead=-1;maTimeline=null;
         maSeekDraftKey="";maSeekDraftPosition=-1;maSeekTracking=false;
         MusicReadLane old=maReadLane;maReadLane=null;if(old!=null)old.close();
@@ -146,6 +147,31 @@ public final class MainActivity extends Activity {
         if(scroll!=null&&scroll.busy()){handler.postDelayed(this,160);return;}
         render(true);
     }};
+    private final Runnable playbackRender=new Runnable(){@Override public void run(){
+        if(isDestroyed()||!active||!musicForeground||!showMusic)return;
+        if(maSeekTracking||(scroll!=null&&scroll.busy())){handler.postDelayed(this,160);return;}
+        replacePlaybackDeck();
+    }};
+    private void requestPlaybackRender(){
+        handler.removeCallbacks(playbackRender);
+        handler.postDelayed(playbackRender,35);
+    }
+    // Repaint only the controls affected by a playback read. Library rows,
+    // album thumbnails and navigation stay attached to the existing screen.
+    private void replacePlaybackDeck(){
+        if(maDeckView==null||maDeckView.getParent()!=body){render(true);return;}
+        maProgressText=null;maProgressBar=null;maRenderedTimelineKey="";maSeekTracking=false;
+        LinearLayout next=musicDeck();
+        int index=body.indexOfChild(maDeckView);
+        android.view.ViewGroup.LayoutParams params=maDeckView.getLayoutParams();
+        body.removeViewAt(index);body.addView(next,index,params);maDeckView=next;
+        if(maOptionsView!=null&&maOptionsView.getParent()==body){
+            LinearLayout options=musicQueueSettings();
+            index=body.indexOfChild(maOptionsView);params=maOptionsView.getLayoutParams();
+            body.removeViewAt(index);body.addView(options,index,params);maOptionsView=options;
+        }
+        updateMobileProgress();
+    }
     private void requestPassiveRender(){
         handler.removeCallbacks(passiveRender);
         handler.postDelayed(passiveRender,scroll!=null&&scroll.busy()?300:35);
@@ -374,7 +400,8 @@ public final class MainActivity extends Activity {
         row.addView(items,new HorizontalScrollView.LayoutParams(-2,-2));append(p,row,7);
     }
     private void render(boolean keep) {
-        handler.removeCallbacks(passiveRender);
+        handler.removeCallbacks(passiveRender);handler.removeCallbacks(playbackRender);
+        maDeckView=null;maOptionsView=null;
         int old=keep&&scroll!=null?scroll.getScrollY():0;
         palette();
         fixtureUpdates.clear();maStatusView=null;maProgressText=null;maProgressBar=null;maRenderedTimelineKey="";maSeekTracking=false;
@@ -1315,9 +1342,9 @@ public final class MainActivity extends Activity {
             append(body,musicPill(maBigNowPlaying?"‹ Back to library":"Open Now Playing  ›",true,()->{
                 maBigNowPlaying=!maBigNowPlaying;maSeekDraftKey="";maSeekDraftPosition=-1;render(false);refreshMusic(false);
             }),8);
-            append(body,musicDeck(),12);
+            maDeckView=musicDeck();append(body,maDeckView,12);
             if(maBigNowPlaying){
-                append(body,musicQueueSettings(),12);
+                maOptionsView=musicQueueSettings();append(body,maOptionsView,12);
                 return;
             }
             LinearLayout libraryHeader=horizontal();
@@ -2127,7 +2154,7 @@ public final class MainActivity extends Activity {
         else if(localDeviceId.isEmpty())localDeviceStatus="This Device connected; waiting for MA registration";
         // Reattaching with the same verified protocol identity does not clear
         // confirmed selection or trigger a fresh registration.
-        if(showMusic&&oldAudio!=localAudioState){requestPassiveRender();refreshMusic(false);}
+        if(showMusic&&oldAudio!=localAudioState){requestPlaybackRender();refreshMusic(false);}
         if(showMusic&&(!wasWanted||!oldProtocol.equals(localProtocolId)||localDeviceId.isEmpty())){
             maGeneration++;maBusy=false;lastMaPlayersRead=-1;requestPassiveRender();refreshMusic(false);
         }
@@ -2202,8 +2229,8 @@ public final class MainActivity extends Activity {
     private void refreshMusic(boolean force,boolean browseOnly) {
         MusicApi api=musicApi;
         if(api==null||!showMusic||!musicForeground||!active)return;
-        api.controlLane().warm();
-        if(!maQueueOpen)refreshBrowse(force);
+        if(localAudioState!=LocalDevice.AudioState.PLAYING&&localAudioState!=LocalDevice.AudioState.BUFFERING)api.controlLane().warm();
+        if(!maQueueOpen&&!maBigNowPlaying)refreshBrowse(force);
         if(maBusy)return;
         final int generation=maGeneration;final String oldPlayer=maPlayer,sdkId=localProtocolId,knownLocal=lastLocalCanonical,priorLocal=localDeviceId;
         final boolean queuePage=maQueueOpen,selectRequired=requirePlayerChoice||(!priorLocal.isEmpty()&&priorLocal.equals(oldPlayer)),restoreLocal=resumeLocalSelection;
@@ -2296,17 +2323,17 @@ public final class MainActivity extends Activity {
                     maPlayers.clear();maPlayers.putAll(result.players);maPlayer=result.player;maActiveQueue=result.queue;maTimeline=result.timeline;
                     if(maTimeline==null||!maTimeline.key.equals(maRenderedTimelineKey)){maSeekDraftKey="";maSeekDraftPosition=-1;maSeekTracking=false;}
                     if(!localDeviceId.isEmpty()&&maPlayer.equals(localDeviceId)){
-                        JSONObject item=maActiveQueue==null?null:maActiveQueue.optJSONObject("current_item");
-                        JSONObject mediaItem=item==null?null:item.optJSONObject("media_item");
-                        if(mediaItem==null)mediaItem=item;
-                        if(mediaItem!=null)LocalPlaybackService.updateMetadata(musicApi,mediaItem.optString("name",""),musicArtist(mediaItem));
+                        LocalPlaybackService.updateMetadata(musicApi,maPlayers.get(maPlayer),maActiveQueue,maTimeline);
                     }
                     if(result.refreshedPlayers)lastMaPlayersRead=android.os.SystemClock.elapsedRealtime();
                     if(queuePage)maQueue=result.rows;
                     setMusicStatus("Connected • "+maPlayers.size()+" Music Assistant players");
                     updateMobileProgress();
                 }
-                if(showMusic&&changed)requestPassiveRender();
+                if(showMusic&&changed){
+                    if(queuePage&&!maBigNowPlaying)requestPassiveRender();
+                    else requestPlaybackRender();
+                }
             });
         }))maBusy=false;
     }

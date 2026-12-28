@@ -28,6 +28,12 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Android v14 (0.1.13-alpha-local) — 2026-12-28
+
+- Supply the native local MediaSession with the actual player track title, artist and album, known duration in milliseconds, and a monotonic playback position/speed, including pause and stale-timing handling. The same verified phone identity is used throughout; old player metadata cannot label a different queue item.
+- Keep Bluetooth/lock-screen metadata refreshed while the explicitly enabled local player is selected and the Activity is minimized. Reuse foreground samples when present; otherwise the service uses a bounded read-only connection. No media commands, re-registration, forced routing, extra playback locks or automatic playback.
+- Refresh only the Now Playing controls on ordinary playback changes, keeping library views and artwork intact. Avoid opening a speculative command connection while local audio is streaming and avoid unnecessary catalog reads in expanded Now Playing. Intended to reduce reported brief audio interruptions on resume; physical Bluetooth head-unit rendering and uninterrupted playback require device/car testing.
+
 ## Android v13 (0.1.12-alpha-local) — 2026-12-28
 
 - Immediately refresh the selected player on Activity resume using a new foreground-scoped read session; discard replies from the previous lifecycle. Read the selected player and active queue every two seconds while the music station is visible, with the full player roster refreshed at the existing 20-second cadence. No hidden UI polling while minimized; the v12 audio service and power management remain unchanged.

@@ -94,4 +94,21 @@ public class NowPlayingTest {
             assertFalse(RefreshPolicy.refreshPlayers(false,false,true,true,2000,1000));
         }finally{a.finish();}
     }
+    @Test public void playbackRedrawDoesNotRebuildTheLibrary()throws Exception{
+        MainActivity a=deck(false);try{
+            field("musicApi").set(a,new MusicApi("https://example.invalid","SyntheticTestToken123"));
+            field("body").set(a,new android.widget.LinearLayout(a));
+            invoke(a,"renderMusic");
+            android.widget.LinearLayout body=(android.widget.LinearLayout)field("body").get(a);
+            android.view.View library=body.getChildAt(body.getChildCount()-1);
+            android.view.View header=body.getChildAt(0);
+            int count=body.getChildCount();
+            queue(a).getJSONObject("current_item").put("name","New song");
+            invoke(a,"replacePlaybackDeck");
+            assertSame("Library section must keep the same views",library,body.getChildAt(body.getChildCount()-1));
+            assertSame(header,body.getChildAt(0));
+            assertEquals(count,body.getChildCount());
+            assertNotNull(field("maProgressText").get(a));
+        }finally{a.finish();}
+    }
 }

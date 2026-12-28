@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.net.wifi.WifiManager;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
@@ -93,7 +94,16 @@ public final class LocalPlaybackService extends Service {
     }
     private final ExecutorService mediaCommands=Executors.newSingleThreadExecutor();
     private final AtomicBoolean mediaBusy=new AtomicBoolean(false);
-    private String mediaTitle="",mediaArtist="";
+    // One media-session writer, even if the Activity is minimized. Foreground
+    // reads can supply fresh samples; a bounded read-only lane fills the gaps.
+    private LocalPlaybackLifetime.Target dashboardTarget;
+    private DashboardReader dashboardReader;
+    private DashboardSample dashboard;
+    private long lastDashboardRead=-1;
+    private boolean dashboardBusy;
+    private String lastMetadataKey="";
+    private long lastPublishedAt=-1;
+    private final Runnable dashboardTick=this::pollDashboard;
     private int lastSessionState=-1;
     private boolean lastSessionActive;
     private static final AudioAttributes MEDIA=new AudioAttributes.Builder()
@@ -112,19 +122,179 @@ public final class LocalPlaybackService extends Service {
         }catch(Exception | LinkageError ignored){}
         return "Android media output";
     }
-    static void updateMetadata(MusicApi api,String title,String artist){
+    static void updateMetadata(MusicApi api,JSONObject player,JSONObject queue,NowPlayingTimeline timeline){
         LocalPlaybackService service=running;
         LocalPlaybackLifetime.Target t=LIFETIME.transportTarget();
-        if(service==null||t==null||!LIFETIME.authorized(api)||!LIFETIME.current(t))return;
-        String a=bounded(title),b=bounded(artist);
-        if(a.equals(service.mediaTitle)&&b.equals(service.mediaArtist))return;
-        service.mediaTitle=a;service.mediaArtist=b;service.syncMediaMetadata();
+        if(service==null||t==null||!LIFETIME.authorized(api)||!LIFETIME.current(t)||player==null)return;
+        LocalPlayerResolver.Resolution r=LocalPlayerResolver.resolve(new JSONArray().put(player),t.protocolId);
+        if(!r.ready||!r.canonicalId.equals(player.optString("player_id")))return;
+        service.acceptDashboard(t,DashboardSample.from(player,queue,timeline,SystemClock.elapsedRealtime()));
     }
-    private static String bounded(String s){return s==null?"":s.replaceAll("[\\p{Cntrl}]"," ").substring(0,Math.min(160,s.length()));}
+    static DashboardSample dashboardSample(JSONObject player,JSONObject queue,double serverNow,long at){
+        return DashboardSample.from(player,queue,NowPlayingTimeline.capture(player.optString("player_id"),player,queue,serverNow,at),at);
+    }
+    static final class DashboardSample {
+        final String title,artist,album,slot,key;
+        final long duration,at;
+        final NowPlayingTimeline timeline;
+        private DashboardSample(String title,String artist,String album,String slot,long duration,NowPlayingTimeline timeline,long at){
+            this.title=title;this.artist=artist;this.album=album;this.slot=slot;this.duration=duration;this.timeline=timeline;this.at=timeline==null?at:timeline.sampledAt;
+            key=new JSONArray().put(title).put(artist).put(album).put(slot).put(duration).toString();
+        }
+        private static String clean(String s){if(s==null||"null".equals(s))return "";return s.substring(0,Math.min(240,s.length())).replaceAll("[\\p{Cntrl}]"," ").trim();}
+        private static String field(JSONObject o,String name){return o==null||o.isNull(name)?"":clean(o.optString(name,""));}
+        private static String first(String... values){for(String v:values)if(!v.isEmpty())return v;return "";}
+        private static String artists(JSONObject media){
+            JSONArray names=media==null?null:media.optJSONArray("artists");
+            java.util.ArrayList<String> result=new java.util.ArrayList<>();
+            if(names!=null)for(int i=0;i<Math.min(12,names.length());i++){
+                String name=field(names.optJSONObject(i),"name");if(!name.isEmpty())result.add(name);
+            }
+            return clean(result.isEmpty()?field(media,"artist"):String.join(", ",result));
+        }
+        static DashboardSample from(JSONObject player,JSONObject queue,NowPlayingTimeline timeline,long at){
+            JSONObject item=queue==null?null:queue.optJSONObject("current_item");
+            JSONObject media=item==null?null:item.optJSONObject("media_item");
+            JSONObject reported=player==null?null:player.optJSONObject("current_media");
+            String slot=field(item,"queue_item_id"), reportedSlot=field(reported,"queue_item_id");
+            // Do not combine a previous song's player metadata with a new queue slot.
+            if(item!=null&&!reportedSlot.isEmpty()&&!slot.equals(reportedSlot))reported=null;
+            String title=first(field(reported,"title"),field(media,"name"),field(item,"name"));
+            String artist=first(field(reported,"artist"),artists(media),artists(item));
+            String album=first(field(reported,"album"),field(media==null?null:media.optJSONObject("album"),"name"));
+            double seconds=item==null?0:item.optDouble("duration",0);
+            if(!(seconds>0)&&media!=null)seconds=media.optDouble("duration",0);
+            if(!(seconds>0)&&reported!=null)seconds=reported.optDouble("duration",0);
+            long duration=Double.isFinite(seconds)&&seconds>0&&seconds<=Integer.MAX_VALUE?Math.round(seconds*1000):0;
+            return new DashboardSample(title,artist,album,first(slot,reportedSlot),duration,timeline,at);
+        }
+        MediaMetadata metadata(){
+            MediaMetadata.Builder b=new MediaMetadata.Builder();
+            if(!title.isEmpty())b.putString(MediaMetadata.METADATA_KEY_TITLE,title);
+            if(!artist.isEmpty())b.putString(MediaMetadata.METADATA_KEY_ARTIST,artist);
+            if(!album.isEmpty())b.putString(MediaMetadata.METADATA_KEY_ALBUM,album);
+            if(!slot.isEmpty())b.putString(MediaMetadata.METADATA_KEY_MEDIA_ID,slot);
+            if(duration>0)b.putLong(MediaMetadata.METADATA_KEY_DURATION,duration);
+            return b.build();
+        }
+        PlaybackState state(LocalDevice.AudioState phase,long now,long actions){
+            int state=playbackState(phase);
+            long position=PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+            float speed=0;
+            if(timeline!=null&&!timeline.staleAt(now)){
+                position=Math.max(0,Math.min(duration,Math.round((timeline.elapsed+
+                    (timeline.advancing?Math.max(0,now-timeline.sampledAt)/1000.0*timeline.speed:0))*1000)));
+                if(state==PlaybackState.STATE_PLAYING&&timeline.advancing&&position<duration)speed=(float)timeline.speed;
+            }
+            PlaybackState.Builder b=new PlaybackState.Builder().setActions(actions).setState(state,position,speed,now);
+            if(state==PlaybackState.STATE_ERROR)b.setErrorMessage("Local audio interruption; use Play to retry.");
+            return b.build();
+        }
+    }
+    private static final class DashboardReader implements AutoCloseable {
+        final MusicReadLane lane;
+        String canonical="";
+        long checked=-1;
+        DashboardReader(MusicApi api){lane=new MusicReadLane(api);}
+        DashboardSample read(LocalPlaybackLifetime.Target target)throws Exception{
+            MusicApi.Session c=lane.connection();
+            long now=SystemClock.elapsedRealtime();
+            JSONObject player=null;
+            if(!canonical.isEmpty()&&checked>=0&&now-checked<30000){
+                Object result=c.call("players/get",new JSONObject().put("player_id",canonical));
+                if(result instanceof JSONObject){
+                    JSONObject p=(JSONObject)result;
+                    LocalPlayerResolver.Resolution r=LocalPlayerResolver.resolve(new JSONArray().put(p),target.protocolId);
+                    if(r.ready&&canonical.equals(r.canonicalId))player=p;
+                }
+            }
+            if(player==null){
+                Object result=c.call("players/all",new JSONObject());
+                if(!(result instanceof JSONArray))throw new java.io.IOException("Player unavailable");
+                JSONArray list=(JSONArray)result;
+                LocalPlayerResolver.Resolution r=LocalPlayerResolver.resolve(list,target.protocolId);
+                if(!r.ready)throw new java.io.IOException("Local identity unavailable");
+                canonical=r.canonicalId;checked=now;
+                for(int i=0;i<Math.min(list.length(),500);i++){
+                    JSONObject p=list.optJSONObject(i);
+                    if(p!=null&&canonical.equals(p.optString("player_id"))){player=p;break;}
+                }
+            }
+            if(player==null)throw new java.io.IOException("Local identity unavailable");
+            JSONObject queue=null;
+            try{
+                Object result=c.call("player_queues/get_active_queue",new JSONObject().put("player_id",canonical));
+                if(result instanceof JSONObject)queue=(JSONObject)result;
+            }catch(MusicCommandLane.Rejected unsupported){
+                Object result=c.call("player_queues/all",new JSONObject());
+                if(result instanceof JSONArray){
+                    JSONArray all=(JSONArray)result;
+                    for(String wanted:java.util.Arrays.asList(player.optString("active_source",""),player.optString("synced_to",""),canonical)){
+                        if(wanted.isEmpty())continue;
+                        for(int i=0;i<Math.min(150,all.length());i++){
+                            JSONObject q=all.optJSONObject(i);
+                            if(q!=null&&wanted.equals(q.optString("queue_id"))){queue=q;break;}
+                        }
+                        if(queue!=null)break;
+                    }
+                }
+            }
+            double serverNow=lane.serverNow(c);
+            return dashboardSample(player,queue,serverNow,SystemClock.elapsedRealtime());
+        }
+        @Override public void close(){lane.close();}
+    }
+    private void closeDashboard(){
+        MAIN.removeCallbacks(dashboardTick);
+        if(dashboardReader!=null)dashboardReader.close();
+        dashboardReader=null;dashboardTarget=null;dashboardBusy=false;dashboard=null;lastDashboardRead=-1;lastPublishedAt=-1;
+    }
+    private void ensureDashboard(){
+        LocalPlaybackLifetime.Target t=LIFETIME.transportTarget();
+        if(dashboardTarget!=null&&!LIFETIME.current(dashboardTarget))closeDashboard();
+        if(t==null||dashboardTarget!=null)return;
+        dashboardTarget=t;dashboardReader=new DashboardReader(t.api);
+        MAIN.removeCallbacks(dashboardTick);MAIN.post(dashboardTick);
+    }
+    private void acceptDashboard(LocalPlaybackLifetime.Target target,DashboardSample value){
+        if(!LIFETIME.current(target))return;
+        ensureDashboard();
+        if(dashboardTarget==null||!LIFETIME.current(dashboardTarget))return;
+        if(dashboard!=null&&value.at<dashboard.at)return;
+        dashboard=value;lastDashboardRead=SystemClock.elapsedRealtime();syncMediaSession();
+    }
+    private void pollDashboard(){
+        ensureDashboard();
+        if(dashboardTarget==null||dashboardReader==null)return;
+        long now=SystemClock.elapsedRealtime();
+        // Foreground activity supplies two-second samples. Avoid a duplicate API
+        // request until those stop; while minimized keep publishing for AVRCP.
+        boolean playing=LIFETIME.sessionSnapshot().audio==LocalDevice.AudioState.PLAYING||
+            LIFETIME.sessionSnapshot().audio==LocalDevice.AudioState.BUFFERING;
+        long interval=playing?2800:5000;
+        if(dashboard!=null&&dashboard.timeline!=null&&dashboard.timeline.staleAt(now))syncMediaSession();
+        if(!dashboardBusy&&(lastDashboardRead<0||now-lastDashboardRead>=interval)){
+            final DashboardReader reader=dashboardReader;final LocalPlaybackLifetime.Target target=dashboardTarget;
+            dashboardBusy=true;
+            if(!reader.lane.execute(()->{
+                DashboardSample sample=null;
+                try{if(LIFETIME.current(target))sample=reader.read(target);}catch(Exception e){reader.lane.drop();}
+                final DashboardSample result=sample;
+                MAIN.post(()->{
+                    if(reader!=dashboardReader||!LIFETIME.current(target))return;
+                    dashboardBusy=false;
+                    if(result!=null)acceptDashboard(target,result);else{lastDashboardRead=SystemClock.elapsedRealtime();syncMediaSession();}
+                });
+            }))dashboardBusy=false;
+        }
+        MAIN.removeCallbacks(dashboardTick);MAIN.postDelayed(dashboardTick,1000);
+    }
     private void syncMediaMetadata(){
         if(mediaSession==null)return;
-        mediaSession.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,mediaTitle.isEmpty()?"HAQt This Device":mediaTitle)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST,mediaArtist.isEmpty()?"Music Assistant":mediaArtist).build());
+        String key=dashboard==null?"":dashboard.key;
+        if(key.equals(lastMetadataKey))return;
+        mediaSession.setMetadata(dashboard==null?new MediaMetadata.Builder().build():dashboard.metadata());
+        lastMetadataKey=key;
     }
     private void initMediaSession(){
         mediaSession=new MediaSession(this,"HAQtLocalPlayback");
@@ -151,17 +321,24 @@ public final class LocalPlaybackService extends Service {
     }
     private void syncMediaSession(){
         if(mediaSession==null)return;
+        ensureDashboard();
         LocalPlaybackLifetime.Snapshot snap=LIFETIME.sessionSnapshot();
         boolean active=LIFETIME.transportTarget()!=null;
         int state=active?playbackState(snap.audio):PlaybackState.STATE_NONE;
-        if(state!=lastSessionState||active!=lastSessionActive){
+        long now=SystemClock.elapsedRealtime();
+        boolean fresh=dashboard!=null&&(dashboard.timeline==null||!dashboard.timeline.staleAt(now));
+        long sampleAt=fresh?dashboard.at:-1;
+        syncMediaMetadata();
+        if(state!=lastSessionState||active!=lastSessionActive||sampleAt!=lastPublishedAt){
             long actions=active?PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|
                 PlaybackState.ACTION_STOP|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS:0;
-            PlaybackState.Builder builder=new PlaybackState.Builder().setActions(actions)
-                .setState(state,PlaybackState.PLAYBACK_POSITION_UNKNOWN,state==PlaybackState.STATE_PLAYING?1f:0f);
-            if(state==PlaybackState.STATE_ERROR)builder.setErrorMessage("Local audio interruption; use Play to retry.");
-            mediaSession.setPlaybackState(builder.build());mediaSession.setActive(active);
-            lastSessionState=state;lastSessionActive=active;
+            PlaybackState value;
+            if(active&&dashboard!=null)value=dashboard.state(snap.audio,now,actions);
+            else value=new PlaybackState.Builder().setActions(actions).setState(state,PlaybackState.PLAYBACK_POSITION_UNKNOWN,0f,now).build();
+            mediaSession.setPlaybackState(value);
+            // Avoid repeatedly toggling the active session when only time changes.
+            if(active!=lastSessionActive)mediaSession.setActive(active);
+            lastSessionState=state;lastSessionActive=active;lastPublishedAt=sampleAt;
         }
     }
     // Android transport callbacks are explicit media-control inputs. Re-resolve the exact SDK
@@ -182,6 +359,7 @@ public final class LocalPlaybackService extends Service {
         });}catch(java.util.concurrent.RejectedExecutionException e){mediaBusy.set(false);}
     }
     private void releaseMediaSession(){
+        closeDashboard();lastMetadataKey="";
         if(mediaSession!=null){mediaSession.setActive(false);mediaSession.release();mediaSession=null;}
         lastSessionState=-1;lastSessionActive=false;
     }
