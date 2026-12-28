@@ -28,6 +28,12 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Android v13 (0.1.12-alpha-local) — 2026-12-28
+
+- Immediately refresh the selected player on Activity resume using a new foreground-scoped read session; discard replies from the previous lifecycle. Read the selected player and active queue every two seconds while the music station is visible, with the full player roster refreshed at the existing 20-second cadence. No hidden UI polling while minimized; the v12 audio service and power management remain unchanged.
+- Use Music Assistant's server clock and elapsed-time timestamp with a monotonic Android time anchor for both compact and expanded numerical progress and scrubber. Stop extrapolating when paused/stopped, clamp to track duration, and indicate stale/unconfirmed positions rather than inventing playback progress.
+- Preserve an explicit scrub draft across a same-track redraw, reject a stale track seek, and never restore playback by issuing a mutation automatically. Preserve the expanded view on Activity recreation. Real phone resume and background playback still need acceptance testing.
+
 ## Android v12 (0.1.11-alpha-local) — 2026-12-28
 
 - Keep the foreground Sendspin streaming pipeline awake using playback-scoped partial CPU and Wi-Fi locks; release on idle, focus interruption, failure, disable and service teardown. A stalled buffering phase releases after 60 seconds.
