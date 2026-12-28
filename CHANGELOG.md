@@ -28,6 +28,14 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Native Music item actions — desktop/HAMC and Android v11 (0.1.10-alpha-local) — 2026-12-27
+
+- Expanded item menus on Android, desktop and fullscreen HAMC with play now, play next, queue additions, shuffle where relevant, and native provider-gated Endless Mix.
+- Star/unstar supported items using Music Assistant favorites, distinct add-to-library action and native library management where supported. Library-only actions do not require a selected playback target.
+- Save a real AI Radio station using an eligible playlist, selected configured host and available player; create a real Music Quiz lobby with supported types and options. Neither automatically starts playback; availability and future AI processing depend on the server.
+- Exact current player and source identities checked; confirmation guards meaningful queue replacement and creation/removal actions. No invented API, automatic AI execution, hidden playback or custom playlist synthesis.
+- Generic desktop and personal-host integration tests passed; Android tests and APK build verified. Real server mutations and quiz play UI require separate user testing.
+
 ## Android 0.1.9-alpha-local (version code 10) — 2026-12-27
 
 - Register an Android local-media MediaSession for the selected, verified Sendspin phone player; expose actual SDK playback phase and current track metadata. This addresses a missing media-session integration observed during ordinary Bluetooth car testing.

@@ -495,3 +495,7 @@ Time-only schedule entities can be edited with a native time picker. A reviewed 
 ### Native Home Tools (desktop and Android v9)
 
 History, Activity/Logbook, Energy, Map, Media Browser and To-do are native screens rather than web links. Desktop offers them in Tools & appearance; Android exports recognized Home Tools routes. Query windows and result counts are bounded. Energy uses configured recorder statistics (reports unconfigured if none), and the Map is a local coordinate/zone schematic without external tiles. Media browsing follows server-returned sources; supported playback and to-do mutations require explicit confirmation and Android export review. Actual Settings can open the existing Home Assistant administrative interface. These are native workflows, not exact replicas of every feature in the original application.
+
+### Music item actions (desktop/HAMC and Android v11)
+
+Select the item More / three-dot menu (or right-click in the desktop library). These native menus expose playback and queue options, provider-supported Endless Mix, favorite/star and library actions, and AI Radio station or Music Quiz lobby creation when available. Stars and library membership are distinct. Creating a station or quiz uses the connected server's genuine features and requires confirmation; neither starts playback automatically. Such features can depend on configured providers, hosts, venue and AI services. Quiz creation is not a full quiz-play UI.

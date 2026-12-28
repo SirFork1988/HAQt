@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButt
     QAbstractItemView,QHBoxLayout,QVBoxLayout,QGridLayout,QSplitter,QComboBox,QSlider,QDialog,QDialogButtonBox,QFormLayout,
     QCheckBox,QPlainTextEdit,QMessageBox,QFrame,QTabWidget,QSizePolicy,QInputDialog,QListWidgetItem,QScrollArea,QBoxLayout,QStyledItemDelegate,QStyle,QScroller)
 from .ma_api import *
+from .item_actions import ItemActions
 from .artist_browser import ArtistPanel, identity as artist_identity, spotify_identity, listing_query, fallback_query, matching_tracks
 from haqt.theme import normalize_theme,stylesheet,from_palette
 STYLE=stylesheet(normalize_theme(),media=True)
@@ -233,14 +234,14 @@ class Login(QDialog):
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Sign in");buttons.accepted.connect(self.accept);buttons.rejected.connect(self.reject);form.addWidget(buttons)
     def clear_secrets(self):
         self.password.clear(); self.token.clear()
-class Main(QMainWindow):
+class Main(QMainWindow,ItemActions):
     def __init__(self,api=None,auto_connect=True,parent=None,server=None,config_dir=None):
         super().__init__(parent,Qt.WindowType.Widget if parent else Qt.WindowType.Window)
         self.api=api or Api(self,server=server,config_dir=config_dir)
         self.setWindowTitle("Music Assistant — Native")
         self.setWindowIcon(QIcon.fromTheme("music-assistant",QIcon.fromTheme("multimedia-player")))
         self.setMinimumSize(0,0) if parent else self.setMinimumSize(320,500);self.resize(1320,810);self.compact=None
-        self.players={};self.queues={};self.player_id="";self.current_queue={};self.hosts={};self.sections={};self.dj_status={}
+        self.players={};self.queues={};self.player_id="";self.current_queue={};self.hosts={};self.sections={};self.dj_status={};self.action_providers=set()
         self.page="Playlists";self.offset=0;self.collection=None;self.library_generation=0;self.library_history=[]
         self.artist_tab="Albums";self.artist_source="Saved library";self.artist_detail=None;self.artist_cache=OrderedDict()
         self.queue_generation=0;self.queue_offset=0;self.queue_id="";self.loading_players=False
@@ -274,7 +275,7 @@ class Main(QMainWindow):
         library=QWidget();self.library_widget=library;lv=QVBoxLayout(library);lv.setContentsMargins(6,0,6,0);lv.setSpacing(6)
         head=QHBoxLayout();self.back=button("← Back",self.back_page);self.back.hide();head.addWidget(self.back)
         self.heading=label("Playlists","section");head.addWidget(self.heading,1)
-        self.refresh=button("Refresh",self.load_library);head.addWidget(self.refresh);lv.addLayout(head)
+        self.refresh=button("Refresh",self.load_library);head.addWidget(self.refresh);self.moreitem=button("⋯ More",lambda:self.show_item_actions());self.moreitem.setAccessibleName("More actions for selected media");head.addWidget(self.moreitem);lv.addLayout(head)
         self.subtitle=label("Your server library • playlists are the default landing page","meta");self.subtitle.setWordWrap(True);lv.addWidget(self.subtitle)
         self.artist_panel=ArtistPanel(self);lv.addWidget(self.artist_panel)
         filterrow=QHBoxLayout();self.filterrow=filterrow;self.search=QLineEdit();self.search.setPlaceholderText("Filter this library…");filterrow.addWidget(self.search,1)
@@ -284,7 +285,7 @@ class Main(QMainWindow):
         self.search_source=QComboBox();self.search_source.addItems(SEARCH_SOURCES);self.search_source.setAccessibleName("Search source");self.search_source.setMinimumWidth(0);sr.addWidget(self.search_source,1)
         self.search_type=QComboBox();self.search_type.addItems(SEARCH_TYPES);self.search_type.setAccessibleName("Search media type");self.search_type.setMinimumWidth(0);sr.addWidget(self.search_type,1)
         self.search_source.currentTextChanged.connect(self.search_source_changed);self.search_type.currentTextChanged.connect(self.search_type_changed);self.search_controls.hide();lv.addWidget(self.search_controls)
-        self.library_model=Rows();self.library_model.artwork=self.row_art;self.library=table(self.library_model);lv.addWidget(self.library,1)
+        self.library_model=Rows();self.library_model.artwork=self.row_art;self.library=table(self.library_model);lv.addWidget(self.library,1);self.library.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu);self.library.customContextMenuRequested.connect(self.item_context)
         pages=QHBoxLayout();self.pagesrow=pages;self.prev_page=button("‹ Previous page",lambda:self.change_page(-1));pages.addWidget(self.prev_page)
         self.page_label=label("Page 1","meta");pages.addWidget(self.page_label,1,Qt.AlignmentFlag.AlignCenter)
         self.next_page=button("Next page ›",lambda:self.change_page(1));pages.addWidget(self.next_page);lv.addLayout(pages)
@@ -421,7 +422,7 @@ class Main(QMainWindow):
     def on_ready(self,info):
         self.signin.setText("Server setup")
         self.status.setText(f"Connected · MA {info.get('server_version','')}")
-        self.load_library();self.refresh_players();self.load_hosts();self.refresh_enable()
+        self.load_library();self.refresh_players();self.load_hosts();self.load_action_providers();self.refresh_enable()
     def call(self,cmd,args=None,done=None,quiet=False):
         return self.api.call(cmd,args,done, (lambda _:None) if quiet else self.note)
     def mutate(self,cmd,args=None,after=None):
@@ -853,7 +854,7 @@ class Main(QMainWindow):
         self.crossfade.setEnabled(q and self.current_queue.get("crossfade_available",True))
         self.dj_apply.setEnabled(q and bool(self.hosts));self.host_combo.setEnabled(q and bool(self.hosts))
         for b in (self.playitem,self.shuffleitem,self.nextitem,self.enqueue):b.setEnabled(avail and playable)
-        self.favorite.setEnabled(authed and playable and self.page!="AI Radio")
+        self.favorite.setEnabled(authed and playable and self.page!="AI Radio");self.moreitem.setEnabled(bool(authed and x.get("uri")))
         self.openitem.setEnabled(authed and bool(x) and (x.get("media_type") in COLLECTIONS or self.page in ("AI Radio","Settings")))
         self.queue_play.setEnabled(q and bool(selq));self.queue_remove.setEnabled(q and bool(selq));self.queue_clear.setEnabled(q and bool(self.current_queue.get("items")))
         self.prev_page.setEnabled(authed and self.offset>0);self.next_page.setEnabled(authed and len(self.library_model.rows)>=PAGE and (self.collection or self.page not in ("Search","Recently played","AI Radio","Settings")))

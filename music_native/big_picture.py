@@ -336,14 +336,14 @@ class BigPictureDialog(QDialog):
         v.setItemDelegate(CardDelegate(v));v.setGridSize(QSize(175,202));v.setAccessibleName("Music library artwork grid")
         QScroller.grabGesture(v.viewport(),QScroller.ScrollerGestureType.TouchGesture)
         v.selectionModel().currentChanged.connect(lambda i,_:self.select_row("library",i))
-        v.doubleClicked.connect(lambda _:self.activate_library());lv.addWidget(v,1)
+        v.doubleClicked.connect(lambda _:self.activate_library());v.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu);v.customContextMenuRequested.connect(lambda point:self.owner.item_context(point,v,self));lv.addWidget(v,1)
         self.library_selection=_label("Select an item","bpMuted");self.library_selection.setWordWrap(True);lv.addWidget(self.library_selection)
         self.library_page_row=_horizontal();self.library_prev=_button("‹ Page",lambda:self.proxy("prev_page"));self.library_next=_button("Page ›",lambda:self.proxy("next_page"));self.library_refresh=_button("Refresh",lambda:self.proxy("refresh"))
         self.library_page=_label("Page 1","bpMuted");self.library_page.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.library_page_row.addWidget(self.library_prev,1);self.library_page_row.addWidget(self.library_page,1);self.library_page_row.addWidget(self.library_next,1);self.library_page_row.addWidget(self.library_refresh,1);lv.addLayout(self.library_page_row)
         self.library_actions={};self.library_actions_layout=QGridLayout();self.library_actions_layout.setSpacing(6)
-        for k,text in (("openitem","Open"),("playitem","Play now"),("shuffleitem","Shuffle + play"),("nextitem","Play next"),("enqueue","Add to queue"),("favorite","Favorite")):
-            b=_button(text,lambda k=k:self.proxy(k),primary=k=="playitem");self.library_actions[k]=b
+        for k,text in (("openitem","Open"),("playitem","Play now"),("shuffleitem","Shuffle + play"),("nextitem","Play next"),("enqueue","Add to queue"),("moreitem","⋯ More")):
+            b=_button(text,lambda k=k:self.owner.show_item_actions(self) if k=="moreitem" else self.proxy(k),primary=k=="playitem");self.library_actions[k]=b
         lv.addLayout(self.library_actions_layout)
 
     def build_queue(self):

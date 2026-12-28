@@ -96,6 +96,8 @@ public final class MainActivity extends Activity {
     private final ThreadPoolExecutor browseWorker=new ThreadPoolExecutor(2,2,0L,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<Runnable>(1),new ThreadPoolExecutor.DiscardOldestPolicy());
 
     private final ArrayDeque<MusicLevel> maHistory=new ArrayDeque<>();
+    private final ExecutorService itemActionWorker=Executors.newSingleThreadExecutor();
+    private int itemActionGeneration=0;
     private final ExecutorService artWorker=Executors.newFixedThreadPool(2);
     private final LinkedHashMap<String,android.graphics.Bitmap> maArtCache=new LinkedHashMap<>(32,.75f,true);
     private final Map<String,ArrayList<java.lang.ref.WeakReference<ImageView>>> maArtPending=new HashMap<>();
@@ -231,7 +233,7 @@ public final class MainActivity extends Activity {
         if(assistantControls!=null)assistantControls.stop();active=false;handler.removeCallbacks(poll);closeMusicControl();handler.removeCallbacks(localRegistrationRetry);LocalPlaybackService.detach(localObserver);super.onStop();
     }
     @Override protected void onDestroy() {
-        closeMusicControl();LocalPlaybackService.detach(localObserver);generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();browseWorker.shutdownNow();artWorker.shutdownNow();super.onDestroy();
+        closeMusicControl();LocalPlaybackService.detach(localObserver);generation++;maGeneration++;handler.removeCallbacksAndMessages(null);coord.shutdownNow();reads.shutdownNow();commands.shutdownNow();musicWorker.shutdownNow();browseWorker.shutdownNow();itemActionWorker.shutdownNow();artWorker.shutdownNow();super.onDestroy();
     }
     private void loadViews() {
         views.clear();
@@ -1798,10 +1800,10 @@ public final class MainActivity extends Activity {
                     entry.addView(open,new LinearLayout.LayoutParams(dp(64),dp(48)));
                 }
                 JSONObject p=maPlayers.get(maPlayer);
-                if(!"genre".equals(item.optString("media_type"))){
+                if(MusicItemActions.valid(item)){
                 Button choose=musicPill("⋮",false,()->offerMusic(selected,title));
-                choose.setContentDescription("Play or queue "+title);
-                choose.setEnabled(p!=null&&p.optBoolean("available",false)&&validMediaUri(item.optString("uri")));
+                choose.setContentDescription("Music actions for "+title);
+                choose.setEnabled(musicApi!=null);
                 entry.addView(choose,new LinearLayout.LayoutParams(dp(48),dp(48)));
                 }
             }
@@ -1846,18 +1848,94 @@ public final class MainActivity extends Activity {
                 maOffset=0;maLibrary=new JSONArray();changeMusicView();
             }).show();
     }
+    private void itemActionMessage(String message){new AlertDialog.Builder(this).setTitle("Music Assistant").setMessage(message).setPositiveButton("OK",null).show();}
+    private void confirmItemAction(String action,String details,String command,JSONObject args){
+        if(args==null){itemActionMessage("This action is not available for the selected item.");return;}
+        final MusicApi intendedApi=musicApi;
+        new AlertDialog.Builder(this).setTitle(action).setMessage(details)
+            .setNegativeButton("Cancel",null).setPositiveButton("Confirm",(d,n)->{if(intendedApi==musicApi)actMusic(command,args);else itemActionMessage("Music Assistant connection changed; reopen this item to try again.");}).show();
+    }
     private void offerMusic(JSONObject item,String title) {
-        String uri=item.optString("uri");if(maBusy||!validMediaUri(uri))return;
-        JSONObject p=maPlayers.get(maPlayer);if(p==null||!p.optBoolean("available",false))return;
-        String target=maId(p,"player_id");if(target.isEmpty())return;
-        String where=label(p.optString("name","Player"),60);
-        String[] labels={"Play now","Play next","Add to queue","Shuffle + play"};
-        String[] opts={"play","next","add","replace"};
-        new AlertDialog.Builder(this).setTitle(title+" • "+where)
-            .setItems(labels,(d,n)->{
-                JSONObject args=maArgs("queue_id",target);put(args,"media",uri);put(args,"option",opts[n]);if(n==3)put(args,"shuffle",true);
-                actMusic("player_queues/play_media",args);
-            }).setNegativeButton("Cancel",null).show();
+        if(!MusicItemActions.valid(item)||musicApi==null||maCommandBusy)return;
+        final MusicApi api=musicApi;final int ticket=++itemActionGeneration;
+        final String target=maPlayer;JSONObject p=maPlayers.get(target);
+        final boolean available=p!=null&&p.optBoolean("available",false)&&MusicItemActions.target(target);
+        final String where=available?label(p.optString("name","Player"),80):"No available playback player";
+        // A read-only exact provider lookup distinguishes membership from favorites.
+        // Do not infer that absence of a favorite means the item is outside the library.
+        final AlertDialog loading=new AlertDialog.Builder(this).setTitle(title).setMessage("Checking available music actions…").setNegativeButton("Cancel",(d,n)->itemActionGeneration++).create();
+        loading.setOnCancelListener(d->itemActionGeneration++);loading.show();
+        itemActionWorker.execute(()->{
+            JSONObject library=null;boolean lookupOk=false;
+            JSONArray providers=new JSONArray();
+            try(MusicApi.Session c=api.open()){
+                try{Object value=c.call("music/get_library_item",MusicItemActions.lookup(item));if(value instanceof JSONObject)library=(JSONObject)value;lookupOk=true;}catch(Exception ignored){}
+                try{Object value=c.call("providers",new JSONObject());if(value instanceof JSONArray)providers=(JSONArray)value;}catch(Exception ignored){}
+            }catch(Exception ignored){}
+            final JSONObject saved=library;final boolean checked=lookupOk;final JSONArray loadedProviders=providers;
+            handler.post(()->{if(isDestroyed()||api!=musicApi||ticket!=itemActionGeneration){loading.dismiss();return;}loading.dismiss();
+                ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
+                if(available&&!"genre".equals(item.optString("media_type"))){
+                    String[] names={"Play now","Play next","Add to queue","Shuffle + play"};String[] opts={"play","next","add","replace"};
+                    for(int i=0;i<names.length;i++){final int n=i;labels.add(names[n]);actions.add(()->actMusic("player_queues/play_media",MusicItemActions.play(item,target,opts[n],n==3)));}
+                }
+                if(MusicItemActions.seed(item)){
+                    final boolean supportsMix=MusicItemActions.mixSupported(item,loadedProviders);
+                    labels.add("Play "+title+" Endless Mix"+(available&&supportsMix?"":" (unavailable)"));
+                    actions.add(()->{if(!available||!supportsMix){itemActionMessage("An available player and compatible similar-tracks provider are required for Endless Mix.");return;}
+                        confirmItemAction("Play Endless Mix","Replace the queue on "+where+" with an endless mix seeded by "+title+"?","player_queues/play_media",MusicItemActions.endless(item,target));});
+                    labels.add("Create Quiz");actions.add(()->prepareItemQuiz(api,item,title,target,where,available));
+                }
+                if("playlist".equals(item.optString("media_type"))){labels.add("Create AI Radio Station");actions.add(()->prepareItemRadio(api,item,title,target,where,available));}
+                boolean starred=saved!=null&&saved.optBoolean("favorite",false);
+                if(starred){labels.add("★ Remove star");actions.add(()->confirmItemAction("Remove star","Unfavorite "+title+" without removing it from your library?","music/favorites/set_item",MusicItemActions.unstar(item)));}
+                else{labels.add("☆ Star and save to library");actions.add(()->confirmItemAction("Star and save","Add "+title+" to your Music Assistant library and favorites?","music/favorites/set_item",MusicItemActions.save(item,true)));}
+                if(!"genre".equals(item.optString("media_type"))&&!MusicItemActions.inLibrary(saved)){labels.add(checked?"Add to library":"Add to library (membership unverified)");actions.add(()->confirmItemAction("Add to library","Save "+title+" without starring it?","music/library/add_item",MusicItemActions.save(item,false)));}
+                else if(!"genre".equals(item.optString("media_type"))&&MusicItemActions.remove(saved)!=null){labels.add("Remove from library");actions.add(()->confirmItemAction("Remove from library","Remove "+title+" from Music Assistant and any enabled source-library sync? Dependent-item removal is disabled.","music/library/remove_item",MusicItemActions.remove(saved)));}
+                new AlertDialog.Builder(this).setTitle(title+" • "+where).setItems(labels.toArray(new String[0]),(d,n)->{if(api==musicApi)actions.get(n).run();}).setNegativeButton("Cancel",null).show();
+            });
+        });
+    }
+    private void prepareItemRadio(MusicApi api,JSONObject item,String title,String target,String where,boolean available){
+        if(!available||!target.equals(maPlayer)||api!=musicApi){itemActionMessage("Choose an available playback player before creating an AI Radio station.");return;}
+        setMusicStatusRaw("Checking configured AI Radio hosts…");final int ticket=++itemActionGeneration;
+        itemActionWorker.execute(()->{
+            JSONArray hosts=new JSONArray();try(MusicApi.Session c=api.open()){Object result=c.call("ai_radio/hosts/list",new JSONObject());if(result instanceof JSONArray)hosts=(JSONArray)result;}catch(Exception ignored){}
+            final JSONArray choices=hosts;handler.post(()->{
+                if(isDestroyed()||api!=musicApi||ticket!=itemActionGeneration)return;
+                ArrayList<String> names=new ArrayList<>(),ids=new ArrayList<>();
+                for(int i=0;i<choices.length();i++){JSONObject host=choices.optJSONObject(i);if(host!=null&&MusicItemActions.target(host.optString("id"))){ids.add(host.optString("id"));names.add(label(host.optString("name","Host"),80));}}
+                if(ids.isEmpty()){setMusicStatusRaw("AI Radio unavailable");itemActionMessage("AI Radio needs an enabled plugin, permission to read and edit provider configuration, and at least one configured host.");return;}
+                setMusicStatusRaw("Choose an existing AI Radio host");
+                new AlertDialog.Builder(this).setTitle("AI Radio host").setItems(names.toArray(new String[0]),(d,n)->{
+                    EditText name=new EditText(this);name.setSingleLine(true);name.setText(label(title+" Radio",145));
+                    new AlertDialog.Builder(this).setTitle("Create AI Radio Station").setMessage("Playlist: "+title+"\nHost: "+names.get(n)+"\nDefault player: "+where+"\nSaves a station only; does not begin playback.").setView(name)
+                        .setNegativeButton("Cancel",null).setPositiveButton("Create",(dialog,k)->{
+                            if(api==musicApi)confirmItemAction("Save AI Radio Station","Create this station using "+names.get(n)+"? Future playback may use configured AI services.","ai_radio/stations/save",MusicItemActions.station(item,ids.get(n),target,name.getText().toString().trim()));
+                        }).show();
+                }).setNegativeButton("Cancel",null).show();
+            });
+        });
+    }
+    private void prepareItemQuiz(MusicApi api,JSONObject item,String title,String target,String where,boolean available){
+        if(!available||!target.equals(maPlayer)||api!=musicApi){itemActionMessage("Choose an available playback player before creating a quiz.");return;}
+        setMusicStatusRaw("Checking Music Quiz availability…");final int ticket=++itemActionGeneration;
+        itemActionWorker.execute(()->{
+            boolean allowed=false;
+            try(MusicApi.Session c=api.open()){
+                Object types=c.call("music_quiz/available_quiz_types",new JSONObject()), options=c.call("music_quiz/playback_options",new JSONObject());
+                boolean typeOk=false;if(types instanceof JSONArray)for(int i=0;i<((JSONArray)types).length();i++)if("guess_the_song".equals(((JSONArray)types).optString(i)))typeOk=true;
+                if(typeOk&&options instanceof JSONObject){JSONArray venues=((JSONObject)options).optJSONArray("venue_players");if(venues!=null)for(int i=0;i<venues.length();i++){JSONObject v=venues.optJSONObject(i);if(v!=null&&target.equals(v.optString("player_id")))allowed=true;}}
+            }catch(Exception ignored){}
+            final boolean supported=allowed;handler.post(()->{
+                if(isDestroyed()||api!=musicApi||ticket!=itemActionGeneration)return;
+                if(!supported){setMusicStatusRaw("Music Quiz unavailable");itemActionMessage("Music Quiz needs the enabled plugin, host permission, Guess the Song, and a compatible selected venue player.");return;}
+                setMusicStatusRaw("Music Quiz available");String[] rounds={"5 rounds","10 rounds","15 rounds"};
+                new AlertDialog.Builder(this).setTitle("Create Guess the Song Quiz").setItems(rounds,(d,n)->{
+                    if(api==musicApi)confirmItemAction("Create Quiz","Create a "+rounds[n]+" game using only "+title+" on "+where+"? This may replace a finished game or use the configured AI distractor service; it will not start playback.","music_quiz/create",MusicItemActions.quiz(item,"guess_the_song",target,(n+1)*5));
+                }).setNegativeButton("Cancel",null).show();
+            });
+        });
     }
     private String musicPageKey(){return new JSONArray().put(maType).put(maSearchSource).put(maSearchType).put(maSearching).put(maFilter).put(maOffset).put(maCollection==null?"":maCollection.optString("provider")).put(maCollection==null?"":maCollection.optString("item_id")).put(maArtistTab).put(maArtistSource).toString();}
     private void clearMusicPages(){maPageCache.clear();maArtistDetails.clear();maBrowseGeneration++;maBrowseBusy=false;maBrowseError="";maBrowseNotice="";lastMaPlayersRead=-1;}
@@ -2199,6 +2277,9 @@ public final class MainActivity extends Activity {
     }
     private boolean musicTargetStillSelected(String command,JSONObject args){
         JSONObject selected=maPlayers.get(maPlayer);
+        if(MusicItemActions.playerIndependent(command,args))return true;
+        String actionTarget=MusicItemActions.mutationTarget(command,args);
+        if(!actionTarget.isEmpty())return actionTarget.equals(maPlayer)&&selected!=null&&selected.optBoolean("available",false);
         return MusicTargetPolicy.matches(command,args.optString("player_id"),args.optString("queue_id"),maPlayer,
             maActiveQueue==null?"":maActiveQueue.optString("queue_id"),selected!=null&&selected.optBoolean("available",false));
     }
@@ -2226,6 +2307,11 @@ public final class MainActivity extends Activity {
             switch(result.status){
                 case ACCEPTED:
                     setMusicStatusRaw("Music Assistant accepted command ("+result.elapsedMs+" ms)");
+                    if(MusicItemActions.playerIndependent(command,args)||command.equals("ai_radio/stations/save")){
+                        clearMusicPages();refreshBrowse(true);
+                    }
+                    if(command.equals("music_quiz/create"))itemActionMessage("Quiz created on the Music Assistant server. The game has not been started.");
+                    if(command.equals("ai_radio/stations/save"))itemActionMessage("AI Radio station saved. The station has not started playing.");
                     requestMusicReadback();break;
                 case REJECTED:
                     setMusicStatusRaw("Music Assistant rejected the command.");break;
@@ -2234,7 +2320,8 @@ public final class MainActivity extends Activity {
                 case UNKNOWN:
                     // Never retry a toggle after an uncertain send. Refresh actual
                     // server playback state rather than briefly faking a new state.
-                    setMusicStatusRaw("Command outcome unconfirmed. Checking player…");
+                    setMusicStatusRaw("Command outcome unconfirmed. Refreshing server state…");
+                    if(MusicItemActions.playerIndependent(command,args)||command.equals("ai_radio/stations/save")){clearMusicPages();refreshBrowse(true);}
                     requestMusicReadback();break;
             }
         }));
