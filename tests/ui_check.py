@@ -42,6 +42,10 @@ class UI(unittest.TestCase):
    self.w.resize(width,height);self.w.rebuild();QTest.qWait(120)
    self.assertLessEqual(self.w.body.width(),self.w.scroll.viewport().width()+1)
    self.assertGreaterEqual(min(b.minimumHeight() for b in self.w.body.findChildren(QPushButton)),48)
+ def test_title_free_touch_navigation(self):
+  self.w.resize(400,1280);QTest.qWait(180)
+  self.assertFalse(any(x.text()=='HAQt' for x in self.w.centralWidget().findChildren(QLabel)))
+  for widget in (self.w.dash,self.w.view,self.w.tools_button):self.assertGreaterEqual(widget.height(),56)
  def test_theme_preserves_controls(self):
   self.w.current_dashboard='authored';self.w.populate_views();self.w.rebuild()
   self.w.apply_theme({'primary':'#1266aa','background':'#101010','text':'#ffffee'},remember=False)

@@ -8,6 +8,8 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 
 ## Unreleased — desktop
 
+- Remove the non-interactive HAQt shell title tile/label and give actual dashboard, view and action controls larger touch targets.
+
 ### Added
 - The same 72 native presets as Android, in nine categories, with a searchable Qt preview and persistent stable IDs. Home Assistant/system, light/dark/warm and saved imported palettes remain available. Existing embedded Music Assistant inherits the selected palette without rebuilding its models or queue; fullscreen HAMC maintains its independent theme.
 

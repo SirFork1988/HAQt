@@ -168,20 +168,21 @@ class Window(QMainWindow):
   if str(self.appearance_settings.value('source','home-assistant'))=='built-in' and self.preset_id in builtin_choices():self.visual_theme=builtin_choices()[self.preset_id]['theme']
   self.setPalette(palette_for_theme(self.visual_theme));self.setStyleSheet(stylesheet(self.visual_theme))
   root,layout=col(8);self.setCentralWidget(root);self.root_layout=layout
-  top=QHBoxLayout();self.top_row=top;top.addWidget(label('HAQt','title'));self.status=label('Connecting…','small');top.addWidget(self.status,1)
-  self.login=button('Sign in',client.begin_login,'amber');top.addWidget(self.login);layout.addLayout(top);layout.addWidget(Band())
+  top=QHBoxLayout();self.top_row=top;self.status=label('Connecting…','small');top.addWidget(self.status,1)
+  self.login=button('Sign in',client.begin_login,'amber');self.login.setProperty('touchNav',True);top.addWidget(self.login);layout.addLayout(top);layout.addWidget(Band())
   nav=QHBoxLayout();self.nav_row=nav;self.dash=QComboBox();self.view=QComboBox();self.dash.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon);self.dash.setMinimumContentsLength(5);self.view.setMinimumContentsLength(4)
+  for combo in (self.dash,self.view):combo.setProperty('touchNav',True);combo.setMinimumHeight(56)
   nav.addWidget(self.dash,1);nav.addWidget(self.view,1);layout.addLayout(nav);self.dash.activated.connect(self.pick_dashboard);self.view.activated.connect(self.pick_view)
   actions=QHBoxLayout();self.actions_row=actions
-  self.tools_button=QToolButton();self.tools_button.setText('Tools & appearance');self.tools_button.setMinimumHeight(48);self.tools_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred);self.tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+  self.tools_button=QToolButton();self.tools_button.setText('Tools & appearance');self.tools_button.setProperty('touchNav',True);self.tools_button.setMinimumHeight(56);self.tools_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred);self.tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
   menu=QMenu(self.tools_button);menu.addAction('Appearance',self.appearance);menu.addAction('Diagnostics / Send Bug Report',self.bug_report);menu.addAction('Export Android dashboard',self.export_android);menu.addAction('Compatibility',self.compat);menu.addAction('Inspect custom',lambda:InspectorDialog(self).exec());menu.addAction('Open original web view',self.open_view)
   from .home_tools import TOOLS
   home_menu=menu.addMenu('Home Tools')
   for key,title in TOOLS.items():home_menu.addAction(title,lambda _checked=False,k=key:self.open_home_tool(k))
   self.tools_button.setMenu(menu);self.tools_menu=menu;actions.addWidget(self.tools_button,1)
   if music_server:
-   actions.addWidget(button('Music Assistant',self.open_music,'amber'),1)
-   actions.addWidget(button('HAMC',self.open_hamc,'amber'),1)
+   for w in (button('Music Assistant',self.open_music,'amber'),button('HAMC',self.open_hamc,'amber')):
+    w.setProperty('touchNav',True);w.setMinimumHeight(56);actions.addWidget(w,1)
   layout.addLayout(actions);self.notice=label('','small');self.notice.hide();layout.addWidget(self.notice)
   self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.viewport().installEventFilter(self);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);QScroller.grabGesture(self.scroll.viewport(),QScroller.ScrollerGestureType.TouchGesture);layout.addWidget(self.scroll,1);layout.addWidget(Band())
   self.update_timer=QTimer(self);self.update_timer.setSingleShot(True);self.update_timer.timeout.connect(self.flush);self.reflow_timer=QTimer(self);self.reflow_timer.setSingleShot(True);self.reflow_timer.timeout.connect(self.reflow)

@@ -113,6 +113,7 @@ def stylesheet(t,media=False):
  QScrollBar:vertical{{width:12px;background:{b};}} QScrollBar::handle:vertical{{background:{br};border-radius:6px;}} QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{{height:0;}}
  QMenu{{background:{c};color:{tx};border:1px solid {br};}} QMenu::item:selected{{background:{p};color:{pt};}} QMenu::item:disabled{{color:{m};}}
  QTreeWidget{{background:{c};border:1px solid {br};selection-background-color:{p};selection-color:{pt};}}
+ QPushButton[touchNav="true"],QToolButton[touchNav="true"],QComboBox[touchNav="true"]{{min-height:48px;}}
  QRadioButton{{min-height:48px;}} QTabBar::tab{{padding:8px;background:{ctrl};}} QTabBar::tab:selected{{background:{p};color:{pt};}}
  """
  return compact_music_style(css) if media else css
