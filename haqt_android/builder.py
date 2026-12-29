@@ -36,8 +36,9 @@ def validate_manifest(m):
     if "appearance" in m and portable_appearance(m["appearance"])!=m["appearance"]:raise ValueError("Invalid portable appearance")
     if "status_lookups" in m:portable_status_lookups(m["status_lookups"])
     app=m["app"]
-    if not isinstance(app,dict) or set(app)!={"package","name"} or not literal_label(app["name"],80):raise ValueError("Invalid app metadata")
+    if not isinstance(app,dict) or set(app)-{"default_mobile_theme"}!={"package","name"} or not literal_label(app["name"],80):raise ValueError("Invalid app metadata")
     package_name(app["package"])
+    if "default_mobile_theme" in app and (not isinstance(app["default_mobile_theme"],str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}",app["default_mobile_theme"])):raise ValueError("Invalid default mobile theme")
     if not isinstance(m["capabilities"],dict) or set(m["capabilities"])!={"music_assistant"} or type(m["capabilities"]["music_assistant"]) is not bool:raise ValueError("Invalid capabilities")
     if not isinstance(m["compatibility"],dict) or set(m["compatibility"])!={"exported_cards","omitted"}:raise ValueError("Invalid compatibility report")
     for v in m["compatibility"].values():
@@ -234,7 +235,7 @@ def build_apk(manifest_path,template,out,keystore,alias,store_password,key_passw
             elif tools["gradle"]:gradle=[tools["gradle"]]
             else:raise BuildError("Runtime has no Gradle wrapper and Gradle is not installed")
             runner(gradle+["--no-daemon"]+([] if allow_downloads else ["--offline"])+[":app:assembleRelease",
-                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=16"],cwd=work,env=env)
+                "-PhaqtApplicationId="+manifest["app"]["package"],"-PhaqtAppName="+manifest["app"]["name"],"-PsendspinSource="+str(sendspin_path),"-PhaqtVersionCode=17"],cwd=work,env=env)
             unsigned=work/"app"/"build"/"outputs"/"apk"/"release"/"app-release-unsigned.apk"
         else:raise BuildError("Unknown build method")
         if not unsigned.is_file() or unsigned.is_symlink():raise BuildError("Unsigned release APK was not produced")

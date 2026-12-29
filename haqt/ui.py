@@ -6,7 +6,8 @@ from PySide6.QtGui import QColor,QPainter,QDesktopServices
 from PySide6.QtWidgets import (QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QLabel,QPushButton,QComboBox,QScrollArea,QFrame,QDialog,QSlider,QRadioButton,QButtonGroup,QLineEdit,QDoubleSpinBox,QTimeEdit,QDateTimeEdit,QTextBrowser,QMessageBox,QSizePolicy,QToolButton,QInputDialog,QFileDialog,QProgressBar,QStylePainter,QStyleOptionButton,QStyle,QGroupBox,QTextEdit,QScroller)
 from .model import *
 from .inspector import inspect_card_source,draft_adapter,fetch_resource
-from .theme import normalize_theme,from_palette,stylesheet,column_count,contrast
+from .theme import normalize_theme,from_palette,stylesheet,column_count,contrast,palette_for_theme
+from .theme_presets import load_presets,ThemeChooser,builtin_choices
 from PySide6.QtWidgets import QApplication,QBoxLayout,QMenu
 STYLE=stylesheet(normalize_theme())
 def label(text='',kind=None):
@@ -158,12 +159,14 @@ class Window(QMainWindow):
   except (ValueError,TypeError):pass
   self.current_dashboard=None;self.current_view=0;self.bindings={};self.mutating=[];self.templates=[];self.pending=set();self.narrow=False;self.rendering=False
   self.setWindowTitle('HAQt · Native dashboard');self.resize(1120,720);self.setMinimumSize(220,300)
-  self.appearance_settings=QSettings('HAQt','Appearance');self.system_theme=from_palette(QApplication.palette());self.visual_theme=self.system_theme;self.server_themes={};self.server_defaults={};self.theme_requested=False;self.layout_columns=1;self.follow_server_theme=str(self.appearance_settings.value('source','home-assistant'))=='home-assistant'
+  self.appearance_settings=QSettings('HAQt','Appearance');self.system_theme=from_palette(QApplication.palette());self.visual_theme=self.system_theme;self.server_themes={};self.server_defaults={};self.theme_requested=False;self.layout_columns=1;self.follow_server_theme=str(self.appearance_settings.value('source','home-assistant'))=='home-assistant';self.presets=load_presets();self.preset_id=str(self.appearance_settings.value('preset_id',''));self.preset_id='lcars-console' if self.preset_id=='lcars' else self.preset_id
   try:
    saved=json.loads(str(self.appearance_settings.value('palette','{}')))
    self.visual_theme=normalize_theme(saved,base=self.system_theme)
   except (TypeError,ValueError):pass
-  self.setStyleSheet(stylesheet(self.visual_theme))
+  if str(self.appearance_settings.value('source','home-assistant'))=='preset' and self.preset_id in self.presets:self.visual_theme=self.presets[self.preset_id]['theme']
+  if str(self.appearance_settings.value('source','home-assistant'))=='built-in' and self.preset_id in builtin_choices():self.visual_theme=builtin_choices()[self.preset_id]['theme']
+  self.setPalette(palette_for_theme(self.visual_theme));self.setStyleSheet(stylesheet(self.visual_theme))
   root,layout=col(8);self.setCentralWidget(root);self.root_layout=layout
   top=QHBoxLayout();self.top_row=top;top.addWidget(label('HAQt','title'));self.status=label('Connecting…','small');top.addWidget(self.status,1)
   self.login=button('Sign in',client.begin_login,'amber');top.addWidget(self.login);layout.addLayout(top);layout.addWidget(Band())
@@ -240,35 +243,46 @@ class Window(QMainWindow):
   if new!=self.visual_theme:self.apply_theme(new,remember=False)
 
  def apply_theme(self,theme,remember=True):
-  self.visual_theme=normalize_theme(theme,base=self.system_theme);self.setStyleSheet(stylesheet(self.visual_theme))
-  if self.music:self.music.setStyleSheet(stylesheet(self.visual_theme,media=True))
+  self.visual_theme=normalize_theme(theme,base=self.system_theme);self.setPalette(palette_for_theme(self.visual_theme));self.setStyleSheet(stylesheet(self.visual_theme))
+  if self.music:self.music.setPalette(palette_for_theme(self.visual_theme));self.music.setStyleSheet(stylesheet(self.visual_theme,media=True))
   if remember:
-   self.follow_server_theme=False;self.appearance_settings.setValue('source','custom');self.appearance_settings.setValue('palette',json.dumps(self.visual_theme))
+   self.follow_server_theme=False;self.preset_id='';self.appearance_settings.remove('preset_id');self.appearance_settings.setValue('source','custom');self.appearance_settings.setValue('palette',json.dumps(self.visual_theme));self.appearance_settings.setValue('custom_palette',json.dumps(self.visual_theme))
   self.reflow()
+ def choose_preset(self,ident):
+  if ident not in self.presets:return False
+  if str(self.appearance_settings.value('source',''))=='custom':self.appearance_settings.setValue('custom_palette',json.dumps(self.visual_theme))
+  self.follow_server_theme=False;self.preset_id=ident;self.apply_theme(self.presets[ident]['theme'],remember=False)
+  self.appearance_settings.setValue('source','preset');self.appearance_settings.setValue('preset_id',ident);self.appearance_settings.setValue('palette',json.dumps(self.visual_theme));self.appearance_settings.sync();return True
  def appearance(self):
-  options=['Follow Home Assistant theme','System appearance','Light','Dark','Import a theme JSON…']+['Home Assistant: '+str(k) for k in sorted(self.server_themes)]
-  choice,ok=QInputDialog.getItem(self,'Appearance','Select visual style:',options,0,False)
-  if not ok:return
+  source=str(self.appearance_settings.value('source','home-assistant'))
+  specials={'follow-ha':{'name':'Follow Home Assistant theme','category':'System and imported','theme':self.visual_theme},'system':{'name':'System appearance','category':'System and imported','theme':self.system_theme},**builtin_choices(),'import':{'name':'Import a theme JSON…','category':'System and imported','description':'Load a local HAQt or Home Assistant palette.'}}
   try:
-   if choice=='Follow Home Assistant theme':
-    self.follow_server_theme=True;self.appearance_settings.setValue('source','home-assistant');self.appearance_settings.remove('palette');self.follow_theme()
-   elif choice=='System appearance':
-    self.follow_server_theme=False;self.appearance_settings.setValue('source','system');self.appearance_settings.remove('palette');self.apply_theme(self.system_theme,remember=False)
-   elif choice=='Light':self.apply_theme(normalize_theme())
-   elif choice=='Dark':self.apply_theme(normalize_theme(mode='dark'))
-   elif choice=='Import a theme JSON…':
+   saved=json.loads(str(self.appearance_settings.value('custom_palette',self.appearance_settings.value('palette','{}') if source=='custom' else '{}')))
+   if saved:specials['saved-custom']={'name':'Saved custom / imported appearance','category':'System and imported','theme':normalize_theme(saved,base=self.system_theme)}
+  except (TypeError,ValueError):pass
+  for k,v in self.server_themes.items():
+   try:specials['ha:'+str(k)]={'name':'Home Assistant: '+str(k),'category':'Home Assistant','theme':normalize_theme(v,mode='dark' if QColor(self.system_theme['background']).lightness()<128 else 'light',base=self.system_theme)}
+   except (TypeError,ValueError):pass
+  dialog=ThemeChooser(self.presets,self.preset_id if source in ('preset','built-in') else {'home-assistant':'follow-ha','system':'system','custom':'saved-custom'}.get(source,''),specials,self)
+  if not dialog.exec():return
+  choice=dialog.selected_id()
+  if source=='custom':self.appearance_settings.setValue('custom_palette',json.dumps(self.visual_theme))
+  try:
+   if self.choose_preset(choice):return
+   if choice=='follow-ha':
+    self.follow_server_theme=True;self.preset_id='';self.appearance_settings.setValue('source','home-assistant');self.appearance_settings.remove('palette');self.appearance_settings.remove('preset_id');self.follow_theme()
+   elif choice=='system':
+    self.follow_server_theme=False;self.preset_id='';self.appearance_settings.setValue('source','system');self.appearance_settings.remove('palette');self.appearance_settings.remove('preset_id');self.apply_theme(self.system_theme,remember=False)
+   elif choice=='import':
     file,_=QFileDialog.getOpenFileName(self,'Select a palette / Home Assistant theme JSON','','JSON (*.json)')
     if not file:return
     from pathlib import Path
     p=Path(file)
     if p.stat().st_size>65536:raise ValueError('Theme exceeds 64 KiB')
-    raw=json.loads(p.read_text())
-    self.apply_theme(normalize_theme(raw,mode='dark' if QColor(self.system_theme['background']).lightness()<128 else 'light',base=self.system_theme))
-   else:
-    raw=self.server_themes[choice.removeprefix('Home Assistant: ')]
-    if not isinstance(raw,dict):raise ValueError('Theme is not a palette')
-    mode='dark' if QColor(self.system_theme['background']).lightness()<128 else 'light'
-    self.apply_theme(normalize_theme(raw,mode=mode,base=self.system_theme))
+    self.apply_theme(normalize_theme(json.loads(p.read_text()),mode='dark' if QColor(self.system_theme['background']).lightness()<128 else 'light',base=self.system_theme))
+   elif choice in builtin_choices():
+    self.follow_server_theme=False;self.preset_id=choice;self.apply_theme(builtin_choices()[choice]['theme'],remember=False);self.appearance_settings.setValue('source','built-in');self.appearance_settings.setValue('preset_id',choice);self.appearance_settings.setValue('palette',json.dumps(self.visual_theme));self.appearance_settings.sync()
+   elif choice in specials:self.apply_theme(specials[choice]['theme'])
   except (OSError,ValueError,TypeError) as exc:QMessageBox.warning(self,'Theme not applied',str(exc)[:200])
  def bug_report(self):
   from .diagnostics import install
@@ -392,7 +406,7 @@ class Window(QMainWindow):
   if self.music is None:
    try:
     from music_native import create_embedded
-    self.music=create_embedded(parent=self.centralWidget(),server=self.music_server);self.music.setStyleSheet(stylesheet(self.visual_theme,media=True));self.root_layout.insertWidget(self.root_layout.indexOf(self.scroll)+1,self.music,1)
+    self.music=create_embedded(parent=self.centralWidget(),server=self.music_server);self.music.setPalette(palette_for_theme(self.visual_theme));self.music.setStyleSheet(stylesheet(self.visual_theme,media=True));self.root_layout.insertWidget(self.root_layout.indexOf(self.scroll)+1,self.music,1)
     self.music.hide()
    except Exception:self.note('Optional Music Assistant package could not be loaded');return None
   return self.music

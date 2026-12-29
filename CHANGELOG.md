@@ -8,6 +8,9 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 
 ## Unreleased — desktop
 
+### Added
+- The same 72 native presets as Android, in nine categories, with a searchable Qt preview and persistent stable IDs. Home Assistant/system, light/dark/warm and saved imported palettes remain available. Existing embedded Music Assistant inherits the selected palette without rebuilding its models or queue; fullscreen HAMC maintains its independent theme.
+
 ### Verification
 - Added a full host-to-Music/HAMC smoke test using the real embedded widget with a synthetic API, in addition to standalone tests. Verifies fullscreen navigation without playback commands.
 
@@ -27,6 +30,13 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
+
+## Android v17 (0.1.16-alpha-local) — 2026-12-29
+
+- Adds a shared catalog of 72 native presets in nine categories: Signature, Cosmic, Cyber & neon, Earth & water, Retro & consoles, Metals & materials, Nightlife, Daylight, and High contrast. Each is a literal local palette; 18 are light themes. Existing system, light, dark, warm amber, and imported Home Assistant appearance remain selectable.
+- Grouped appearance picker shows five-color swatches and the selected preset; selections persist by stable ID. Native Home Assistant and Music Assistant controls, dialogs, sliders, typography, and geometry inherit the chosen preset. The LCARS Console preset remains available, independent of the imported dashboard appearance.
+- Switching themes updates the existing Activity in place without a playback-service restart, reconnection or new playback command. The optional literal `app.default_mobile_theme` export metadata chooses a starting preset only when the user has not previously saved an appearance. Home Assistant import stays the generic default.
+- Automated checks verify both clients receive identical catalog data, WCAG 4.5:1 text contrast across card/control/page surfaces, legacy preference migration, Activity state and selection persistence. Real-device visual acceptance is still pending.
 
 ## Android v16 (0.1.15-alpha-local) — 2026-12-29
 

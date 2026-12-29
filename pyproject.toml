@@ -16,4 +16,4 @@ haqt-android = "haqt_android.__main__:main"
 [tool.setuptools.packages.find]
 include = ["haqt*", "music_native*"]
 [tool.setuptools.package-data]
-haqt = ["assets/*.svg"]
+haqt = ["assets/*.svg", "theme_presets.json"]

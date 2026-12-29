@@ -60,6 +60,12 @@ def contrast(c):
  def lin(v):return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
  lum=sum(w*lin(v) for w,v in zip((.2126,.7152,.0722),(c.redF(),c.greenF(),c.blueF())))
  return '#111111' if lum>.179 else '#ffffff'
+def palette_for_theme(t):
+ p=QPalette();R=QPalette.ColorRole
+ for role,key in ((R.Window,'background'),(R.Base,'card'),(R.AlternateBase,'control'),(R.WindowText,'text'),(R.Text,'text'),(R.Button,'control'),(R.ButtonText,'text'),(R.PlaceholderText,'muted'),(R.Highlight,'primary'),(R.Mid,'border'),(R.ToolTipBase,'card'),(R.ToolTipText,'text'),(R.Link,'accent')):
+  p.setColor(role,QColor(t[key]))
+ p.setColor(R.HighlightedText,QColor(contrast(t['primary'])))
+ return p
 def column_count(width,minimum=220):
  return max(1,(int(width)-32)//max(1,int(minimum)+12))
 def compact_music_style(css):
@@ -105,6 +111,8 @@ def stylesheet(t,media=False):
  QSlider::groove:horizontal{{height:8px;background:{br};border-radius:4px;}} QSlider::sub-page:horizontal{{background:{p};border-radius:4px;}}
  QSlider::handle:horizontal{{background:{a};border:1px solid {br};height:26px;width:26px;border-radius:13px;margin:-9px 0;}}
  QScrollBar:vertical{{width:12px;background:{b};}} QScrollBar::handle:vertical{{background:{br};border-radius:6px;}} QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{{height:0;}}
+ QMenu{{background:{c};color:{tx};border:1px solid {br};}} QMenu::item:selected{{background:{p};color:{pt};}} QMenu::item:disabled{{color:{m};}}
+ QTreeWidget{{background:{c};border:1px solid {br};selection-background-color:{p};selection-color:{pt};}}
  QRadioButton{{min-height:48px;}} QTabBar::tab{{padding:8px;background:{ctrl};}} QTabBar::tab:selected{{background:{p};color:{pt};}}
  """
  return compact_music_style(css) if media else css

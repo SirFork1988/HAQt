@@ -53,6 +53,7 @@ public final class MainActivity extends Activity {
     private final List<JSONObject> views=new ArrayList<>();
     private final LinkedHashSet<String> musicEntities=new LinkedHashSet<>();
     private SecureStore store, musicStore;
+    private MobileThemes themes;
     private volatile MusicApi musicApi;
     private final LocalPlaybackLifetime.Observer localObserver=this::observeLocalPlayback;
     private boolean pendingLocalEnable=false,autoRestoreAttempted=false;
@@ -209,6 +210,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         store=new SecureStore(this);musicStore=new SecureStore(this,"ma");
+        themes=MobileThemes.load(this);
 
         if (b!=null) { dash=b.getInt("dash"); view=b.getInt("view"); showMusic=b.getBoolean("music");maBigNowPlaying=b.getBoolean("now_playing"); }
         try (InputStream in=getAssets().open(ASSET)) {
@@ -232,7 +234,7 @@ public final class MainActivity extends Activity {
             }
             if(dashboards.isEmpty()) throw new IllegalStateException();
         } catch(Exception e) { loadProblem="This app’s dashboard could not be loaded. Rebuild with a valid HAQt dashboard export."; }
-        setTheme(darkStyle()?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+        applyNativeTheme();
         try {
             JSONObject saved=store.open();
             if (saved!=null) {
@@ -311,11 +313,25 @@ public final class MainActivity extends Activity {
         view=Math.max(0,Math.min(view,views.size()-1));
     }
     private JSONObject exportedPalette(){return manifest==null?null:manifest.optJSONObject("appearance");}
-    private int appearanceMode(){return store.settings.getInt("appearance",exportedPalette()==null?0:4);}
+    private String themeId(){
+        JSONObject app=manifest==null?null:manifest.optJSONObject("app");
+        String initial=app==null?"":app.optString("default_mobile_theme","");
+        return themes.resolve(store.settings.getString("appearance_preset",""),store.settings.getInt("appearance",-1),exportedPalette()!=null,initial);
+    }
+    private MobileThemes.Preset preset(){return themes.get(themeId());}
+    private int appearanceMode(){
+        int n=Arrays.asList(MobileThemes.BASE_IDS).indexOf(themeId());return n<0?5:n;
+    }
+    private void applyNativeTheme(){
+        MobileThemes.Preset p=preset();
+        int res=p==null?0:getResources().getIdentifier(p.styleName(),"style",getPackageName());
+        setTheme(res!=0?res:darkStyle()?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+    }
     private int themeColor(JSONObject p,String key,int fallback){
         String v=p.optString(key,"");return v.matches("#[0-9a-fA-F]{6}")?Color.parseColor(v):fallback;
     }
     private boolean darkStyle() {
+        MobileThemes.Preset chosen=preset();if(chosen!=null)return chosen.dark;
         int mode=appearanceMode();
         if(mode==4&&exportedPalette()!=null){int b=themeColor(exportedPalette(),"background",Color.WHITE);return (Color.red(b)*299+Color.green(b)*587+Color.blue(b)*114)<128000;}
 
@@ -340,13 +356,18 @@ public final class MainActivity extends Activity {
         }
         highlight=appearanceMode()==4&&p!=null?themeColor(p,"accent",accent):accent;
         secondary=appearanceMode()==4&&p!=null?themeColor(p,"secondary",muted):muted;
+        MobileThemes.Preset chosen=preset();
+        if(chosen!=null){
+            page=chosen.page;panel=chosen.panel;field=chosen.field;text=chosen.text;muted=chosen.muted;
+            accent=chosen.primary;highlight=chosen.accent;secondary=chosen.secondary;border=chosen.border;onAccent=chosen.onPrimary();
+        }
         getWindow().setStatusBarColor(page);getWindow().setNavigationBarColor(page);
         int flags=dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
     }
-    private boolean segmented(){return appearanceMode()==4&&exportedPalette()!=null&&"segmented".equals(exportedPalette().optString("layout_style"));}
+    private boolean segmented(){MobileThemes.Preset p=preset();return p!=null?p.segmented:appearanceMode()==4&&exportedPalette()!=null&&"segmented".equals(exportedPalette().optString("layout_style"));}
     private GradientDrawable box(int c,int radius,int stroke) {
-        GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(appearanceMode()==4&&exportedPalette()!=null?Math.max(0,Math.min(32,exportedPalette().optInt("radius",radius))):radius));
+        GradientDrawable g=new GradientDrawable();g.setColor(c);MobileThemes.Preset p=preset();g.setCornerRadius(dp(p!=null?p.radius:appearanceMode()==4&&exportedPalette()!=null?Math.max(0,Math.min(32,exportedPalette().optInt("radius",radius))):radius));
         if (stroke!=0) g.setStroke(dp(1),stroke);return g;
     }
     private LinearLayout vertical() {
@@ -360,7 +381,7 @@ public final class MainActivity extends Activity {
         t.setTypeface(portableFont(bold));return t;
     }
     private Typeface portableFont(boolean bold){
-        String family=appearanceMode()==4&&exportedPalette()!=null?exportedPalette().optString("font_family",""):"";
+        MobileThemes.Preset p=preset();String family=p!=null?p.font:appearanceMode()==4&&exportedPalette()!=null?exportedPalette().optString("font_family",""):"";
         if(!family.matches("[A-Za-z0-9 ._-]{0,100}"))family="";
         return Typeface.create(family.isEmpty()?"sans-serif":family,bold?Typeface.BOLD:Typeface.NORMAL);
     }
@@ -437,9 +458,9 @@ public final class MainActivity extends Activity {
         else append(body,word(appName,28,text,true),0);
         connection=word(status,14,muted,false);append(body,connection,4);
         ArrayList<Button> tools=new ArrayList<>();
+        tools.add(button("Appearance",false,()->chooseTheme()));
         tools.add(button("Connection",api==null,()->connect()));
         tools.add(button("Refresh",false,()->refresh(true)));
-        tools.add(button("Appearance",false,()->chooseTheme()));
         tools.add(button("Compatibility",false,()->compatibility()));
         if(segmented()){
             Button operations=button("SYSTEM ▾",false,()->{});
@@ -490,10 +511,46 @@ public final class MainActivity extends Activity {
     }
     private void setStatus(String value) { status=value;if(connection!=null)connection.setText(value); }
     private void chooseTheme() {
-        String[] names=exportedPalette()==null?new String[]{"Follow system","Light","Dark","Warm amber"}:new String[]{"Follow system","Light","Dark","Warm amber","Imported dashboard appearance"};
-        new AlertDialog.Builder(this).setTitle("Appearance").setSingleChoiceItems(names,appearanceMode(),
-            (d,n)->{store.settings.edit().putInt("appearance",n).apply();d.dismiss();recreate();})
+        LinkedHashMap<String,Integer> groups=new LinkedHashMap<>();
+        groups.put("System & dashboard",exportedPalette()==null?4:5);
+        for(MobileThemes.Preset p:themes.all())groups.put(p.category,groups.getOrDefault(p.category,0)+1);
+        String[] keys=groups.keySet().toArray(new String[0]);String[] names=new String[keys.length];
+        for(int i=0;i<keys.length;i++)names[i]=keys[i]+"  ·  "+groups.get(keys[i]);
+        new AlertDialog.Builder(this).setTitle("Appearance · "+themes.name(themeId())).setItems(names,(d,n)->showThemeGroup(keys[n]))
             .setNegativeButton("Cancel",null).show();
+    }
+    private void chooseMobileAppearance(String id){
+        if(!themes.valid(id,exportedPalette()!=null))return;
+        // Apply in place: do not recreate the Activity, reconnect or disturb the selected player.
+        if(!id.equals(themeId())){
+            store.settings.edit().putString("appearance_preset",id).apply();
+            applyNativeTheme();render(true);
+        }else store.settings.edit().putString("appearance_preset",id).apply();
+    }
+    private void showThemeGroup(String name){
+        if(name.equals("System & dashboard")){
+            int count=exportedPalette()==null?4:5;String[] names=Arrays.copyOf(MobileThemes.BASE_NAMES,count);
+            int selected=Arrays.asList(MobileThemes.BASE_IDS).indexOf(themeId());
+            new AlertDialog.Builder(this).setTitle(name).setSingleChoiceItems(names,selected>=count?-1:selected,
+                (d,n)->{d.dismiss();chooseMobileAppearance(MobileThemes.BASE_IDS[n]);})
+                .setNegativeButton("Back",(d,n)->chooseTheme()).show();
+            return;
+        }
+        LinearLayout list=vertical();list.setPadding(dp(12),dp(8),dp(12),dp(8));
+        ScrollView scroller=new ScrollView(this);scroller.addView(list);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(name).setView(scroller)
+            .setNegativeButton("Back",(d,n)->chooseTheme()).create();
+        for(MobileThemes.Preset p:themes.all())if(name.equals(p.category)){
+            LinearLayout row=vertical();row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setMinimumHeight(dp(70));
+            GradientDrawable bg=new GradientDrawable();bg.setColor(p.page);bg.setCornerRadius(dp(p.radius));bg.setStroke(dp(p.id.equals(themeId())?3:1),p.id.equals(themeId())?p.primary:p.border);row.setBackground(bg);
+            TextView title=new TextView(this);title.setText(p.name+(p.id.equals(themeId())?"  ✓":""));title.setTextSize(16);title.setTextColor(p.text);title.setTypeface(Typeface.create(p.font,Typeface.BOLD));append(row,title,0);
+            LinearLayout swatches=horizontal();
+            for(int color:new int[]{p.panel,p.field,p.primary,p.accent,p.secondary}){View swatch=new View(this);GradientDrawable tile=new GradientDrawable();tile.setColor(color);tile.setCornerRadius(dp(Math.min(8,p.radius)));swatch.setBackground(tile);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(20),1);if(swatches.getChildCount()>0)lp.setMarginStart(dp(4));swatches.addView(swatch,lp);}
+            append(row,swatches,5);row.setContentDescription(p.name+(p.id.equals(themeId())?", selected":""));row.setFocusable(true);row.setClickable(true);
+            row.setOnClickListener(v->{dialog.dismiss();chooseMobileAppearance(p.id);});append(list,row,8);
+        }
+        dialog.show();
     }
     private void compatibility() {
         StringBuilder message=new StringBuilder("Native Home Assistant controls. Unsupported dashboard extensions do not run.\n");
@@ -1656,7 +1713,7 @@ public final class MainActivity extends Activity {
         String artist=media==null?"Select a player to start":musicArtist(media);
         LinearLayout identity=maBigNowPlaying?vertical():horizontal();
         TextView tile=word("♫",30,onAccent,true);tile.setGravity(Gravity.CENTER);
-        GradientDrawable artwork=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{accent,field});
+        GradientDrawable artwork=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{accent,accent});
         artwork.setCornerRadius(dp(14));tile.setBackground(artwork);
         tile.setContentDescription("Music illustration");
         FrameLayout artFrame=new FrameLayout(this);

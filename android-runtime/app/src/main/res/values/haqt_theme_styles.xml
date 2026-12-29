@@ -1,0 +1,1875 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="HAQtTheme_crimson_glass" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FF5B78</item>
+    <item name="android:colorControlNormal">#C4C1C6</item>
+    <item name="android:colorControlActivated">#FF5B78</item>
+    <item name="android:colorButtonNormal">#49202B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C4C1C6</item>
+    <item name="android:colorBackgroundFloating">#30151D</item>
+    <item name="android:windowBackground">#1C0C10</item>
+    <item name="android:colorBackground">#1C0C10</item>
+    <item name="android:statusBarColor">#1C0C10</item>
+    <item name="android:navigationBarColor">#1C0C10</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_crimson_glass</item>
+  </style>
+  <style name="HAQtDialog_crimson_glass" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FF5B78</item>
+    <item name="android:colorControlNormal">#C4C1C6</item>
+    <item name="android:colorControlActivated">#FF5B78</item>
+    <item name="android:colorButtonNormal">#49202B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C4C1C6</item>
+    <item name="android:colorBackgroundFloating">#30151D</item>
+    <item name="android:colorBackground">#30151D</item>
+  </style>
+  <style name="HAQtTheme_lcars_console" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#C4A5F3</item>
+    <item name="android:colorControlNormal">#C1C0C7</item>
+    <item name="android:colorControlActivated">#C4A5F3</item>
+    <item name="android:colorButtonNormal">#2A1E36</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C0C7</item>
+    <item name="android:colorBackgroundFloating">#1B1426</item>
+    <item name="android:windowBackground">#0D0914</item>
+    <item name="android:colorBackground">#0D0914</item>
+    <item name="android:statusBarColor">#0D0914</item>
+    <item name="android:navigationBarColor">#0D0914</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_lcars_console</item>
+  </style>
+  <style name="HAQtDialog_lcars_console" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#C4A5F3</item>
+    <item name="android:colorControlNormal">#C1C0C7</item>
+    <item name="android:colorControlActivated">#C4A5F3</item>
+    <item name="android:colorButtonNormal">#2A1E36</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C0C7</item>
+    <item name="android:colorBackgroundFloating">#1B1426</item>
+    <item name="android:colorBackground">#1B1426</item>
+  </style>
+  <style name="HAQtTheme_midnight_blue" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#9CC6FF</item>
+    <item name="android:colorControlNormal">#C1C3CB</item>
+    <item name="android:colorControlActivated">#9CC6FF</item>
+    <item name="android:colorButtonNormal">#263B56</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C3CB</item>
+    <item name="android:colorBackgroundFloating">#17263B</item>
+    <item name="android:windowBackground">#0C1627</item>
+    <item name="android:colorBackground">#0C1627</item>
+    <item name="android:statusBarColor">#0C1627</item>
+    <item name="android:navigationBarColor">#0C1627</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_midnight_blue</item>
+  </style>
+  <style name="HAQtDialog_midnight_blue" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#9CC6FF</item>
+    <item name="android:colorControlNormal">#C1C3CB</item>
+    <item name="android:colorControlActivated">#9CC6FF</item>
+    <item name="android:colorButtonNormal">#263B56</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C3CB</item>
+    <item name="android:colorBackgroundFloating">#17263B</item>
+    <item name="android:colorBackground">#17263B</item>
+  </style>
+  <style name="HAQtTheme_amethyst_noir" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#C9A3FF</item>
+    <item name="android:colorControlNormal">#C2C1C9</item>
+    <item name="android:colorControlActivated">#C9A3FF</item>
+    <item name="android:colorButtonNormal">#38254B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C1C9</item>
+    <item name="android:colorBackgroundFloating">#231633</item>
+    <item name="android:windowBackground">#130B20</item>
+    <item name="android:colorBackground">#130B20</item>
+    <item name="android:statusBarColor">#130B20</item>
+    <item name="android:navigationBarColor">#130B20</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_amethyst_noir</item>
+  </style>
+  <style name="HAQtDialog_amethyst_noir" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#C9A3FF</item>
+    <item name="android:colorControlNormal">#C2C1C9</item>
+    <item name="android:colorControlActivated">#C9A3FF</item>
+    <item name="android:colorButtonNormal">#38254B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C1C9</item>
+    <item name="android:colorBackgroundFloating">#231633</item>
+    <item name="android:colorBackground">#231633</item>
+  </style>
+  <style name="HAQtTheme_obsidian_gold" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#F9C96D</item>
+    <item name="android:colorControlNormal">#C2C2C6</item>
+    <item name="android:colorControlActivated">#F9C96D</item>
+    <item name="android:colorButtonNormal">#353027</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C2C6</item>
+    <item name="android:colorBackgroundFloating">#22201D</item>
+    <item name="android:windowBackground">#10100F</item>
+    <item name="android:colorBackground">#10100F</item>
+    <item name="android:statusBarColor">#10100F</item>
+    <item name="android:navigationBarColor">#10100F</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_obsidian_gold</item>
+  </style>
+  <style name="HAQtDialog_obsidian_gold" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#F9C96D</item>
+    <item name="android:colorControlNormal">#C2C2C6</item>
+    <item name="android:colorControlActivated">#F9C96D</item>
+    <item name="android:colorButtonNormal">#353027</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C2C6</item>
+    <item name="android:colorBackgroundFloating">#22201D</item>
+    <item name="android:colorBackground">#22201D</item>
+  </style>
+  <style name="HAQtTheme_crimson_circuit" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FF7769</item>
+    <item name="android:colorControlNormal">#C2C1C6</item>
+    <item name="android:colorControlActivated">#FF7769</item>
+    <item name="android:colorButtonNormal">#35202A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C1C6</item>
+    <item name="android:colorBackgroundFloating">#21121C</item>
+    <item name="android:windowBackground">#110B10</item>
+    <item name="android:colorBackground">#110B10</item>
+    <item name="android:statusBarColor">#110B10</item>
+    <item name="android:navigationBarColor">#110B10</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_crimson_circuit</item>
+  </style>
+  <style name="HAQtDialog_crimson_circuit" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FF7769</item>
+    <item name="android:colorControlNormal">#C2C1C6</item>
+    <item name="android:colorControlActivated">#FF7769</item>
+    <item name="android:colorButtonNormal">#35202A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C1C6</item>
+    <item name="android:colorBackgroundFloating">#21121C</item>
+    <item name="android:colorBackground">#21121C</item>
+  </style>
+  <style name="HAQtTheme_royal_velvet" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#D8ABEC</item>
+    <item name="android:colorControlNormal">#C3C1CA</item>
+    <item name="android:colorControlActivated">#D8ABEC</item>
+    <item name="android:colorButtonNormal">#3C244D</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C1CA</item>
+    <item name="android:colorBackgroundFloating">#281835</item>
+    <item name="android:windowBackground">#160E22</item>
+    <item name="android:colorBackground">#160E22</item>
+    <item name="android:statusBarColor">#160E22</item>
+    <item name="android:navigationBarColor">#160E22</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_royal_velvet</item>
+  </style>
+  <style name="HAQtDialog_royal_velvet" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#D8ABEC</item>
+    <item name="android:colorControlNormal">#C3C1CA</item>
+    <item name="android:colorControlActivated">#D8ABEC</item>
+    <item name="android:colorButtonNormal">#3C244D</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C1CA</item>
+    <item name="android:colorBackgroundFloating">#281835</item>
+    <item name="android:colorBackground">#281835</item>
+  </style>
+  <style name="HAQtTheme_silver_ice" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#ABE1F7</item>
+    <item name="android:colorControlNormal">#C2C3C9</item>
+    <item name="android:colorControlActivated">#ABE1F7</item>
+    <item name="android:colorButtonNormal">#304453</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C3C9</item>
+    <item name="android:colorBackgroundFloating">#1F2C38</item>
+    <item name="android:windowBackground">#10171E</item>
+    <item name="android:colorBackground">#10171E</item>
+    <item name="android:statusBarColor">#10171E</item>
+    <item name="android:navigationBarColor">#10171E</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_silver_ice</item>
+  </style>
+  <style name="HAQtDialog_silver_ice" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#ABE1F7</item>
+    <item name="android:colorControlNormal">#C2C3C9</item>
+    <item name="android:colorControlActivated">#ABE1F7</item>
+    <item name="android:colorButtonNormal">#304453</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C3C9</item>
+    <item name="android:colorBackgroundFloating">#1F2C38</item>
+    <item name="android:colorBackground">#1F2C38</item>
+  </style>
+  <style name="HAQtTheme_event_horizon" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#C0B7FF</item>
+    <item name="android:colorControlNormal">#C0C1C7</item>
+    <item name="android:colorControlActivated">#C0B7FF</item>
+    <item name="android:colorButtonNormal">#282C44</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C1C7</item>
+    <item name="android:colorBackgroundFloating">#16192D</item>
+    <item name="android:windowBackground">#090A15</item>
+    <item name="android:colorBackground">#090A15</item>
+    <item name="android:statusBarColor">#090A15</item>
+    <item name="android:navigationBarColor">#090A15</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_event_horizon</item>
+  </style>
+  <style name="HAQtDialog_event_horizon" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#C0B7FF</item>
+    <item name="android:colorControlNormal">#C0C1C7</item>
+    <item name="android:colorControlActivated">#C0B7FF</item>
+    <item name="android:colorButtonNormal">#282C44</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C1C7</item>
+    <item name="android:colorBackgroundFloating">#16192D</item>
+    <item name="android:colorBackground">#16192D</item>
+  </style>
+  <style name="HAQtTheme_nebula_drift" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#ECA6FF</item>
+    <item name="android:colorControlNormal">#C3C1CB</item>
+    <item name="android:colorControlActivated">#ECA6FF</item>
+    <item name="android:colorButtonNormal">#3B2B59</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C1CB</item>
+    <item name="android:colorBackgroundFloating">#271B42</item>
+    <item name="android:windowBackground">#150D29</item>
+    <item name="android:colorBackground">#150D29</item>
+    <item name="android:statusBarColor">#150D29</item>
+    <item name="android:navigationBarColor">#150D29</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_nebula_drift</item>
+  </style>
+  <style name="HAQtDialog_nebula_drift" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#ECA6FF</item>
+    <item name="android:colorControlNormal">#C3C1CB</item>
+    <item name="android:colorControlActivated">#ECA6FF</item>
+    <item name="android:colorButtonNormal">#3B2B59</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C1CB</item>
+    <item name="android:colorBackgroundFloating">#271B42</item>
+    <item name="android:colorBackground">#271B42</item>
+  </style>
+  <style name="HAQtTheme_aurora_borealis" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#81F5B8</item>
+    <item name="android:colorControlNormal">#C0C5C9</item>
+    <item name="android:colorControlActivated">#81F5B8</item>
+    <item name="android:colorButtonNormal">#1E4143</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C5C9</item>
+    <item name="android:colorBackgroundFloating">#102C30</item>
+    <item name="android:windowBackground">#071D20</item>
+    <item name="android:colorBackground">#071D20</item>
+    <item name="android:statusBarColor">#071D20</item>
+    <item name="android:navigationBarColor">#071D20</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_aurora_borealis</item>
+  </style>
+  <style name="HAQtDialog_aurora_borealis" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#81F5B8</item>
+    <item name="android:colorControlNormal">#C0C5C9</item>
+    <item name="android:colorControlActivated">#81F5B8</item>
+    <item name="android:colorButtonNormal">#1E4143</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C5C9</item>
+    <item name="android:colorBackgroundFloating">#102C30</item>
+    <item name="android:colorBackground">#102C30</item>
+  </style>
+  <style name="HAQtTheme_solar_flare" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFC06A</item>
+    <item name="android:colorControlNormal">#C6C2C4</item>
+    <item name="android:colorControlActivated">#FFC06A</item>
+    <item name="android:colorButtonNormal">#4A3021</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C2C4</item>
+    <item name="android:colorBackgroundFloating">#382017</item>
+    <item name="android:windowBackground">#231008</item>
+    <item name="android:colorBackground">#231008</item>
+    <item name="android:statusBarColor">#231008</item>
+    <item name="android:navigationBarColor">#231008</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_solar_flare</item>
+  </style>
+  <style name="HAQtDialog_solar_flare" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFC06A</item>
+    <item name="android:colorControlNormal">#C6C2C4</item>
+    <item name="android:colorControlActivated">#FFC06A</item>
+    <item name="android:colorButtonNormal">#4A3021</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C2C4</item>
+    <item name="android:colorBackgroundFloating">#382017</item>
+    <item name="android:colorBackground">#382017</item>
+  </style>
+  <style name="HAQtTheme_lunar_eclipse" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#D6DDED</item>
+    <item name="android:colorControlNormal">#C2C3C7</item>
+    <item name="android:colorControlActivated">#D6DDED</item>
+    <item name="android:colorButtonNormal">#353943</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C3C7</item>
+    <item name="android:colorBackgroundFloating">#24262C</item>
+    <item name="android:windowBackground">#131416</item>
+    <item name="android:colorBackground">#131416</item>
+    <item name="android:statusBarColor">#131416</item>
+    <item name="android:navigationBarColor">#131416</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_lunar_eclipse</item>
+  </style>
+  <style name="HAQtDialog_lunar_eclipse" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#D6DDED</item>
+    <item name="android:colorControlNormal">#C2C3C7</item>
+    <item name="android:colorControlActivated">#D6DDED</item>
+    <item name="android:colorButtonNormal">#353943</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C3C7</item>
+    <item name="android:colorBackgroundFloating">#24262C</item>
+    <item name="android:colorBackground">#24262C</item>
+  </style>
+  <style name="HAQtTheme_starlight" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFE6A2</item>
+    <item name="android:colorControlNormal">#C2C4CB</item>
+    <item name="android:colorControlActivated">#FFE6A2</item>
+    <item name="android:colorButtonNormal">#30415C</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C4CB</item>
+    <item name="android:colorBackgroundFloating">#1E2D42</item>
+    <item name="android:windowBackground">#111A2A</item>
+    <item name="android:colorBackground">#111A2A</item>
+    <item name="android:statusBarColor">#111A2A</item>
+    <item name="android:navigationBarColor">#111A2A</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_starlight</item>
+  </style>
+  <style name="HAQtDialog_starlight" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFE6A2</item>
+    <item name="android:colorControlNormal">#C2C4CB</item>
+    <item name="android:colorControlActivated">#FFE6A2</item>
+    <item name="android:colorButtonNormal">#30415C</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C4CB</item>
+    <item name="android:colorBackgroundFloating">#1E2D42</item>
+    <item name="android:colorBackground">#1E2D42</item>
+  </style>
+  <style name="HAQtTheme_mars_colony" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFA077</item>
+    <item name="android:colorControlNormal">#C7C2C6</item>
+    <item name="android:colorControlActivated">#FFA077</item>
+    <item name="android:colorButtonNormal">#54352B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C7C2C6</item>
+    <item name="android:colorBackgroundFloating">#3B231D</item>
+    <item name="android:windowBackground">#271310</item>
+    <item name="android:colorBackground">#271310</item>
+    <item name="android:statusBarColor">#271310</item>
+    <item name="android:navigationBarColor">#271310</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_mars_colony</item>
+  </style>
+  <style name="HAQtDialog_mars_colony" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFA077</item>
+    <item name="android:colorControlNormal">#C7C2C6</item>
+    <item name="android:colorControlActivated">#FFA077</item>
+    <item name="android:colorButtonNormal">#54352B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C7C2C6</item>
+    <item name="android:colorBackgroundFloating">#3B231D</item>
+    <item name="android:colorBackground">#3B231D</item>
+  </style>
+  <style name="HAQtTheme_deep_space_relay" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#80DFFF</item>
+    <item name="android:colorControlNormal">#C0C2CA</item>
+    <item name="android:colorControlActivated">#80DFFF</item>
+    <item name="android:colorButtonNormal">#253455</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C2CA</item>
+    <item name="android:colorBackgroundFloating">#132139</item>
+    <item name="android:windowBackground">#080F24</item>
+    <item name="android:colorBackground">#080F24</item>
+    <item name="android:statusBarColor">#080F24</item>
+    <item name="android:navigationBarColor">#080F24</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_deep_space_relay</item>
+  </style>
+  <style name="HAQtDialog_deep_space_relay" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#80DFFF</item>
+    <item name="android:colorControlNormal">#C0C2CA</item>
+    <item name="android:colorControlActivated">#80DFFF</item>
+    <item name="android:colorButtonNormal">#253455</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C2CA</item>
+    <item name="android:colorBackgroundFloating">#132139</item>
+    <item name="android:colorBackground">#132139</item>
+  </style>
+  <style name="HAQtTheme_laser_grid" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFA4EF</item>
+    <item name="android:colorControlNormal">#C1C0C8</item>
+    <item name="android:colorControlActivated">#FFA4EF</item>
+    <item name="android:colorButtonNormal">#32203D</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C0C8</item>
+    <item name="android:colorBackgroundFloating">#1B1129</item>
+    <item name="android:windowBackground">#0C071A</item>
+    <item name="android:colorBackground">#0C071A</item>
+    <item name="android:statusBarColor">#0C071A</item>
+    <item name="android:navigationBarColor">#0C071A</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_laser_grid</item>
+  </style>
+  <style name="HAQtDialog_laser_grid" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFA4EF</item>
+    <item name="android:colorControlNormal">#C1C0C8</item>
+    <item name="android:colorControlActivated">#FFA4EF</item>
+    <item name="android:colorButtonNormal">#32203D</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C0C8</item>
+    <item name="android:colorBackgroundFloating">#1B1129</item>
+    <item name="android:colorBackground">#1B1129</item>
+  </style>
+  <style name="HAQtTheme_synthwave_sunset" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FF9BC9</item>
+    <item name="android:colorControlNormal">#C6C2CC</item>
+    <item name="android:colorControlActivated">#FF9BC9</item>
+    <item name="android:colorButtonNormal">#51264F</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C2CC</item>
+    <item name="android:colorBackgroundFloating">#361942</item>
+    <item name="android:windowBackground">#23102E</item>
+    <item name="android:colorBackground">#23102E</item>
+    <item name="android:statusBarColor">#23102E</item>
+    <item name="android:navigationBarColor">#23102E</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_synthwave_sunset</item>
+  </style>
+  <style name="HAQtDialog_synthwave_sunset" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FF9BC9</item>
+    <item name="android:colorControlNormal">#C6C2CC</item>
+    <item name="android:colorControlActivated">#FF9BC9</item>
+    <item name="android:colorButtonNormal">#51264F</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C2CC</item>
+    <item name="android:colorBackgroundFloating">#361942</item>
+    <item name="android:colorBackground">#361942</item>
+  </style>
+  <style name="HAQtTheme_cyber_lime" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#CBFF83</item>
+    <item name="android:colorControlNormal">#C2C4C5</item>
+    <item name="android:colorControlActivated">#CBFF83</item>
+    <item name="android:colorButtonNormal">#324429</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C4C5</item>
+    <item name="android:colorBackgroundFloating">#20301A</item>
+    <item name="android:windowBackground">#10180C</item>
+    <item name="android:colorBackground">#10180C</item>
+    <item name="android:statusBarColor">#10180C</item>
+    <item name="android:navigationBarColor">#10180C</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_cyber_lime</item>
+  </style>
+  <style name="HAQtDialog_cyber_lime" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#CBFF83</item>
+    <item name="android:colorControlNormal">#C2C4C5</item>
+    <item name="android:colorControlActivated">#CBFF83</item>
+    <item name="android:colorButtonNormal">#324429</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C4C5</item>
+    <item name="android:colorBackgroundFloating">#20301A</item>
+    <item name="android:colorBackground">#20301A</item>
+  </style>
+  <style name="HAQtTheme_electric_indigo" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#A99FFF</item>
+    <item name="android:colorControlNormal">#C2C1CB</item>
+    <item name="android:colorControlActivated">#A99FFF</item>
+    <item name="android:colorButtonNormal">#33275E</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C1CB</item>
+    <item name="android:colorBackgroundFloating">#211947</item>
+    <item name="android:windowBackground">#100C29</item>
+    <item name="android:colorBackground">#100C29</item>
+    <item name="android:statusBarColor">#100C29</item>
+    <item name="android:navigationBarColor">#100C29</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_electric_indigo</item>
+  </style>
+  <style name="HAQtDialog_electric_indigo" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#A99FFF</item>
+    <item name="android:colorControlNormal">#C2C1CB</item>
+    <item name="android:colorControlActivated">#A99FFF</item>
+    <item name="android:colorButtonNormal">#33275E</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C1CB</item>
+    <item name="android:colorBackgroundFloating">#211947</item>
+    <item name="android:colorBackground">#211947</item>
+  </style>
+  <style name="HAQtTheme_photon_pink" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FF9EE1</item>
+    <item name="android:colorControlNormal">#C6C1CA</item>
+    <item name="android:colorControlActivated">#FF9EE1</item>
+    <item name="android:colorButtonNormal">#50284F</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C1CA</item>
+    <item name="android:colorBackgroundFloating">#371A3F</item>
+    <item name="android:windowBackground">#240D25</item>
+    <item name="android:colorBackground">#240D25</item>
+    <item name="android:statusBarColor">#240D25</item>
+    <item name="android:navigationBarColor">#240D25</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_photon_pink</item>
+  </style>
+  <style name="HAQtDialog_photon_pink" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FF9EE1</item>
+    <item name="android:colorControlNormal">#C6C1CA</item>
+    <item name="android:colorControlActivated">#FF9EE1</item>
+    <item name="android:colorButtonNormal">#50284F</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C1CA</item>
+    <item name="android:colorBackgroundFloating">#371A3F</item>
+    <item name="android:colorBackground">#371A3F</item>
+  </style>
+  <style name="HAQtTheme_arc_reactor" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#76E6F4</item>
+    <item name="android:colorControlNormal">#C0C4C8</item>
+    <item name="android:colorControlActivated">#76E6F4</item>
+    <item name="android:colorButtonNormal">#254249</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C4C8</item>
+    <item name="android:colorBackgroundFloating">#142D33</item>
+    <item name="android:windowBackground">#08191C</item>
+    <item name="android:colorBackground">#08191C</item>
+    <item name="android:statusBarColor">#08191C</item>
+    <item name="android:navigationBarColor">#08191C</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_arc_reactor</item>
+  </style>
+  <style name="HAQtDialog_arc_reactor" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#76E6F4</item>
+    <item name="android:colorControlNormal">#C0C4C8</item>
+    <item name="android:colorControlActivated">#76E6F4</item>
+    <item name="android:colorButtonNormal">#254249</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C4C8</item>
+    <item name="android:colorBackgroundFloating">#142D33</item>
+    <item name="android:colorBackground">#142D33</item>
+  </style>
+  <style name="HAQtTheme_neon_noir" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FF9AA6</item>
+    <item name="android:colorControlNormal">#C3C1C7</item>
+    <item name="android:colorControlActivated">#FF9AA6</item>
+    <item name="android:colorButtonNormal">#3B273F</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C1C7</item>
+    <item name="android:colorBackgroundFloating">#281928</item>
+    <item name="android:windowBackground">#140C16</item>
+    <item name="android:colorBackground">#140C16</item>
+    <item name="android:statusBarColor">#140C16</item>
+    <item name="android:navigationBarColor">#140C16</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_neon_noir</item>
+  </style>
+  <style name="HAQtDialog_neon_noir" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FF9AA6</item>
+    <item name="android:colorControlNormal">#C3C1C7</item>
+    <item name="android:colorControlActivated">#FF9AA6</item>
+    <item name="android:colorButtonNormal">#3B273F</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C1C7</item>
+    <item name="android:colorBackgroundFloating">#281928</item>
+    <item name="android:colorBackground">#281928</item>
+  </style>
+  <style name="HAQtTheme_holographic" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#A6F1FF</item>
+    <item name="android:colorControlNormal">#C3C6CE</item>
+    <item name="android:colorControlActivated">#A6F1FF</item>
+    <item name="android:colorButtonNormal">#3B4B60</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C6CE</item>
+    <item name="android:colorBackgroundFloating">#28384B</item>
+    <item name="android:windowBackground">#162334</item>
+    <item name="android:colorBackground">#162334</item>
+    <item name="android:statusBarColor">#162334</item>
+    <item name="android:navigationBarColor">#162334</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_holographic</item>
+  </style>
+  <style name="HAQtDialog_holographic" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#A6F1FF</item>
+    <item name="android:colorControlNormal">#C3C6CE</item>
+    <item name="android:colorControlActivated">#A6F1FF</item>
+    <item name="android:colorButtonNormal">#3B4B60</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C6CE</item>
+    <item name="android:colorBackgroundFloating">#28384B</item>
+    <item name="android:colorBackground">#28384B</item>
+  </style>
+  <style name="HAQtTheme_forest_canopy" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#B6E6A1</item>
+    <item name="android:colorControlNormal">#C1C4C6</item>
+    <item name="android:colorControlActivated">#B6E6A1</item>
+    <item name="android:colorButtonNormal">#2C4232</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C4C6</item>
+    <item name="android:colorBackgroundFloating">#1C2F23</item>
+    <item name="android:windowBackground">#0E1C13</item>
+    <item name="android:colorBackground">#0E1C13</item>
+    <item name="android:statusBarColor">#0E1C13</item>
+    <item name="android:navigationBarColor">#0E1C13</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_forest_canopy</item>
+  </style>
+  <style name="HAQtDialog_forest_canopy" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#B6E6A1</item>
+    <item name="android:colorControlNormal">#C1C4C6</item>
+    <item name="android:colorControlActivated">#B6E6A1</item>
+    <item name="android:colorButtonNormal">#2C4232</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C4C6</item>
+    <item name="android:colorBackgroundFloating">#1C2F23</item>
+    <item name="android:colorBackground">#1C2F23</item>
+  </style>
+  <style name="HAQtTheme_deep_ocean" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#8FE2EF</item>
+    <item name="android:colorControlNormal">#C0C4CB</item>
+    <item name="android:colorControlActivated">#8FE2EF</item>
+    <item name="android:colorButtonNormal">#234352</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C4CB</item>
+    <item name="android:colorBackgroundFloating">#142E3B</item>
+    <item name="android:windowBackground">#081B26</item>
+    <item name="android:colorBackground">#081B26</item>
+    <item name="android:statusBarColor">#081B26</item>
+    <item name="android:navigationBarColor">#081B26</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_deep_ocean</item>
+  </style>
+  <style name="HAQtDialog_deep_ocean" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#8FE2EF</item>
+    <item name="android:colorControlNormal">#C0C4CB</item>
+    <item name="android:colorControlActivated">#8FE2EF</item>
+    <item name="android:colorButtonNormal">#234352</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C4CB</item>
+    <item name="android:colorBackgroundFloating">#142E3B</item>
+    <item name="android:colorBackground">#142E3B</item>
+  </style>
+  <style name="HAQtTheme_moss_stone" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#CBE3A3</item>
+    <item name="android:colorControlNormal">#C5C6C8</item>
+    <item name="android:colorControlActivated">#CBE3A3</item>
+    <item name="android:colorButtonNormal">#444D37</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C6C8</item>
+    <item name="android:colorBackgroundFloating">#30392A</item>
+    <item name="android:windowBackground">#20251A</item>
+    <item name="android:colorBackground">#20251A</item>
+    <item name="android:statusBarColor">#20251A</item>
+    <item name="android:navigationBarColor">#20251A</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_moss_stone</item>
+  </style>
+  <style name="HAQtDialog_moss_stone" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#CBE3A3</item>
+    <item name="android:colorControlNormal">#C5C6C8</item>
+    <item name="android:colorControlActivated">#CBE3A3</item>
+    <item name="android:colorButtonNormal">#444D37</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C6C8</item>
+    <item name="android:colorBackgroundFloating">#30392A</item>
+    <item name="android:colorBackground">#30392A</item>
+  </style>
+  <style name="HAQtTheme_coral_reef" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFB6A0</item>
+    <item name="android:colorControlNormal">#C6C4CA</item>
+    <item name="android:colorControlActivated">#FFB6A0</item>
+    <item name="android:colorButtonNormal">#4C3A43</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C4CA</item>
+    <item name="android:colorBackgroundFloating">#382B34</item>
+    <item name="android:windowBackground">#241B22</item>
+    <item name="android:colorBackground">#241B22</item>
+    <item name="android:statusBarColor">#241B22</item>
+    <item name="android:navigationBarColor">#241B22</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_coral_reef</item>
+  </style>
+  <style name="HAQtDialog_coral_reef" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFB6A0</item>
+    <item name="android:colorControlNormal">#C6C4CA</item>
+    <item name="android:colorControlActivated">#FFB6A0</item>
+    <item name="android:colorButtonNormal">#4C3A43</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C4CA</item>
+    <item name="android:colorBackgroundFloating">#382B34</item>
+    <item name="android:colorBackground">#382B34</item>
+  </style>
+  <style name="HAQtTheme_autumn_harvest" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFCA78</item>
+    <item name="android:colorControlNormal">#C7C4C5</item>
+    <item name="android:colorControlActivated">#FFCA78</item>
+    <item name="android:colorButtonNormal">#523D2B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C7C4C5</item>
+    <item name="android:colorBackgroundFloating">#3D2B1D</item>
+    <item name="android:windowBackground">#291A0D</item>
+    <item name="android:colorBackground">#291A0D</item>
+    <item name="android:statusBarColor">#291A0D</item>
+    <item name="android:navigationBarColor">#291A0D</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_autumn_harvest</item>
+  </style>
+  <style name="HAQtDialog_autumn_harvest" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFCA78</item>
+    <item name="android:colorControlNormal">#C7C4C5</item>
+    <item name="android:colorControlActivated">#FFCA78</item>
+    <item name="android:colorButtonNormal">#523D2B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C7C4C5</item>
+    <item name="android:colorBackgroundFloating">#3D2B1D</item>
+    <item name="android:colorBackground">#3D2B1D</item>
+  </style>
+  <style name="HAQtTheme_lavender_meadow" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#594283</item>
+    <item name="android:colorControlNormal">#484E5F</item>
+    <item name="android:colorControlActivated">#594283</item>
+    <item name="android:colorButtonNormal">#E2D7F1</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484E5F</item>
+    <item name="android:colorBackgroundFloating">#FEF9FF</item>
+    <item name="android:windowBackground">#F2ECFA</item>
+    <item name="android:colorBackground">#F2ECFA</item>
+    <item name="android:statusBarColor">#F2ECFA</item>
+    <item name="android:navigationBarColor">#F2ECFA</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_lavender_meadow</item>
+  </style>
+  <style name="HAQtDialog_lavender_meadow" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#594283</item>
+    <item name="android:colorControlNormal">#484E5F</item>
+    <item name="android:colorControlActivated">#594283</item>
+    <item name="android:colorButtonNormal">#E2D7F1</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484E5F</item>
+    <item name="android:colorBackgroundFloating">#FEF9FF</item>
+    <item name="android:colorBackground">#FEF9FF</item>
+  </style>
+  <style name="HAQtTheme_sandstone" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#704722</item>
+    <item name="android:colorControlNormal">#484D57</item>
+    <item name="android:colorControlActivated">#704722</item>
+    <item name="android:colorButtonNormal">#E4D5BE</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484D57</item>
+    <item name="android:colorBackgroundFloating">#FFF8EB</item>
+    <item name="android:windowBackground">#F3E8D5</item>
+    <item name="android:colorBackground">#F3E8D5</item>
+    <item name="android:statusBarColor">#F3E8D5</item>
+    <item name="android:navigationBarColor">#F3E8D5</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_sandstone</item>
+  </style>
+  <style name="HAQtDialog_sandstone" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#704722</item>
+    <item name="android:colorControlNormal">#484D57</item>
+    <item name="android:colorControlActivated">#704722</item>
+    <item name="android:colorButtonNormal">#E4D5BE</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484D57</item>
+    <item name="android:colorBackgroundFloating">#FFF8EB</item>
+    <item name="android:colorBackground">#FFF8EB</item>
+  </style>
+  <style name="HAQtTheme_rainforest_mist" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#245D43</item>
+    <item name="android:colorControlNormal">#454F5B</item>
+    <item name="android:colorControlActivated">#245D43</item>
+    <item name="android:colorButtonNormal">#D0E7D8</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#454F5B</item>
+    <item name="android:colorBackgroundFloating">#F5FFF8</item>
+    <item name="android:windowBackground">#E3F2E9</item>
+    <item name="android:colorBackground">#E3F2E9</item>
+    <item name="android:statusBarColor">#E3F2E9</item>
+    <item name="android:navigationBarColor">#E3F2E9</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_rainforest_mist</item>
+  </style>
+  <style name="HAQtDialog_rainforest_mist" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#245D43</item>
+    <item name="android:colorControlNormal">#454F5B</item>
+    <item name="android:colorControlActivated">#245D43</item>
+    <item name="android:colorButtonNormal">#D0E7D8</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#454F5B</item>
+    <item name="android:colorBackgroundFloating">#F5FFF8</item>
+    <item name="android:colorBackground">#F5FFF8</item>
+  </style>
+  <style name="HAQtTheme_green_phosphor" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#A0FEA3</item>
+    <item name="android:colorControlNormal">#C0C2C4</item>
+    <item name="android:colorControlActivated">#A0FEA3</item>
+    <item name="android:colorButtonNormal">#203529</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C2C4</item>
+    <item name="android:colorBackgroundFloating">#112418</item>
+    <item name="android:windowBackground">#07130A</item>
+    <item name="android:colorBackground">#07130A</item>
+    <item name="android:statusBarColor">#07130A</item>
+    <item name="android:navigationBarColor">#07130A</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_green_phosphor</item>
+  </style>
+  <style name="HAQtDialog_green_phosphor" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#A0FEA3</item>
+    <item name="android:colorControlNormal">#C0C2C4</item>
+    <item name="android:colorControlActivated">#A0FEA3</item>
+    <item name="android:colorButtonNormal">#203529</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C2C4</item>
+    <item name="android:colorBackgroundFloating">#112418</item>
+    <item name="android:colorBackground">#112418</item>
+  </style>
+  <style name="HAQtTheme_amber_terminal" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFD06B</item>
+    <item name="android:colorControlNormal">#C4C2C4</item>
+    <item name="android:colorControlActivated">#FFD06B</item>
+    <item name="android:colorButtonNormal">#453019</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C4C2C4</item>
+    <item name="android:colorBackgroundFloating">#2F1E0B</item>
+    <item name="android:windowBackground">#1A1006</item>
+    <item name="android:colorBackground">#1A1006</item>
+    <item name="android:statusBarColor">#1A1006</item>
+    <item name="android:navigationBarColor">#1A1006</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_amber_terminal</item>
+  </style>
+  <style name="HAQtDialog_amber_terminal" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFD06B</item>
+    <item name="android:colorControlNormal">#C4C2C4</item>
+    <item name="android:colorControlActivated">#FFD06B</item>
+    <item name="android:colorButtonNormal">#453019</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C4C2C4</item>
+    <item name="android:colorBackgroundFloating">#2F1E0B</item>
+    <item name="android:colorBackground">#2F1E0B</item>
+  </style>
+  <style name="HAQtTheme_blue_terminal" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#A8DBFF</item>
+    <item name="android:colorControlNormal">#C0C4CB</item>
+    <item name="android:colorControlActivated">#A8DBFF</item>
+    <item name="android:colorButtonNormal">#24405B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C4CB</item>
+    <item name="android:colorBackgroundFloating">#152B40</item>
+    <item name="android:windowBackground">#081827</item>
+    <item name="android:colorBackground">#081827</item>
+    <item name="android:statusBarColor">#081827</item>
+    <item name="android:navigationBarColor">#081827</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_blue_terminal</item>
+  </style>
+  <style name="HAQtDialog_blue_terminal" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#A8DBFF</item>
+    <item name="android:colorControlNormal">#C0C4CB</item>
+    <item name="android:colorControlActivated">#A8DBFF</item>
+    <item name="android:colorButtonNormal">#24405B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C4CB</item>
+    <item name="android:colorBackgroundFloating">#152B40</item>
+    <item name="android:colorBackground">#152B40</item>
+  </style>
+  <style name="HAQtTheme_magenta_crt" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FF9CDA</item>
+    <item name="android:colorControlNormal">#C5C1C9</item>
+    <item name="android:colorControlActivated">#FF9CDA</item>
+    <item name="android:colorButtonNormal">#46274C</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C1C9</item>
+    <item name="android:colorBackgroundFloating">#311A36</item>
+    <item name="android:windowBackground">#1D0D21</item>
+    <item name="android:colorBackground">#1D0D21</item>
+    <item name="android:statusBarColor">#1D0D21</item>
+    <item name="android:navigationBarColor">#1D0D21</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_magenta_crt</item>
+  </style>
+  <style name="HAQtDialog_magenta_crt" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FF9CDA</item>
+    <item name="android:colorControlNormal">#C5C1C9</item>
+    <item name="android:colorControlActivated">#FF9CDA</item>
+    <item name="android:colorButtonNormal">#46274C</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C1C9</item>
+    <item name="android:colorBackgroundFloating">#311A36</item>
+    <item name="android:colorBackground">#311A36</item>
+  </style>
+  <style name="HAQtTheme_dos_executive" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#D7E3FF</item>
+    <item name="android:colorControlNormal">#C1C3CF</item>
+    <item name="android:colorControlActivated">#D7E3FF</item>
+    <item name="android:colorButtonNormal">#303C6B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C3CF</item>
+    <item name="android:colorBackgroundFloating">#1C2652</item>
+    <item name="android:windowBackground">#0C143A</item>
+    <item name="android:colorBackground">#0C143A</item>
+    <item name="android:statusBarColor">#0C143A</item>
+    <item name="android:navigationBarColor">#0C143A</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_dos_executive</item>
+  </style>
+  <style name="HAQtDialog_dos_executive" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#D7E3FF</item>
+    <item name="android:colorControlNormal">#C1C3CF</item>
+    <item name="android:colorControlActivated">#D7E3FF</item>
+    <item name="android:colorButtonNormal">#303C6B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C1C3CF</item>
+    <item name="android:colorBackgroundFloating">#1C2652</item>
+    <item name="android:colorBackground">#1C2652</item>
+  </style>
+  <style name="HAQtTheme_arcade_cabinet" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFD477</item>
+    <item name="android:colorControlNormal">#C5C2C9</item>
+    <item name="android:colorControlActivated">#FFD477</item>
+    <item name="android:colorButtonNormal">#4B2B49</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C2C9</item>
+    <item name="android:colorBackgroundFloating">#351C33</item>
+    <item name="android:windowBackground">#20101D</item>
+    <item name="android:colorBackground">#20101D</item>
+    <item name="android:statusBarColor">#20101D</item>
+    <item name="android:navigationBarColor">#20101D</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_arcade_cabinet</item>
+  </style>
+  <style name="HAQtDialog_arcade_cabinet" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFD477</item>
+    <item name="android:colorControlNormal">#C5C2C9</item>
+    <item name="android:colorControlActivated">#FFD477</item>
+    <item name="android:colorButtonNormal">#4B2B49</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C2C9</item>
+    <item name="android:colorBackgroundFloating">#351C33</item>
+    <item name="android:colorBackground">#351C33</item>
+  </style>
+  <style name="HAQtTheme_cassette_tape" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#EED39A</item>
+    <item name="android:colorControlNormal">#C6C4C6</item>
+    <item name="android:colorControlActivated">#EED39A</item>
+    <item name="android:colorButtonNormal">#4E4030</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C4C6</item>
+    <item name="android:colorBackgroundFloating">#372D1E</item>
+    <item name="android:windowBackground">#251C11</item>
+    <item name="android:colorBackground">#251C11</item>
+    <item name="android:statusBarColor">#251C11</item>
+    <item name="android:navigationBarColor">#251C11</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_cassette_tape</item>
+  </style>
+  <style name="HAQtDialog_cassette_tape" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#EED39A</item>
+    <item name="android:colorControlNormal">#C6C4C6</item>
+    <item name="android:colorControlActivated">#EED39A</item>
+    <item name="android:colorButtonNormal">#4E4030</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C4C6</item>
+    <item name="android:colorBackgroundFloating">#372D1E</item>
+    <item name="android:colorBackground">#372D1E</item>
+  </style>
+  <style name="HAQtTheme_paper_terminal" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#255F34</item>
+    <item name="android:colorControlNormal">#47525B</item>
+    <item name="android:colorControlActivated">#255F34</item>
+    <item name="android:colorButtonNormal">#D4ECD1</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#47525B</item>
+    <item name="android:colorBackgroundFloating">#F7FFF4</item>
+    <item name="android:windowBackground">#EDFFE9</item>
+    <item name="android:colorBackground">#EDFFE9</item>
+    <item name="android:statusBarColor">#EDFFE9</item>
+    <item name="android:navigationBarColor">#EDFFE9</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_paper_terminal</item>
+  </style>
+  <style name="HAQtDialog_paper_terminal" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#255F34</item>
+    <item name="android:colorControlNormal">#47525B</item>
+    <item name="android:colorControlActivated">#255F34</item>
+    <item name="android:colorButtonNormal">#D4ECD1</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#47525B</item>
+    <item name="android:colorBackgroundFloating">#F7FFF4</item>
+    <item name="android:colorBackground">#F7FFF4</item>
+  </style>
+  <style name="HAQtTheme_copper_forge" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFC09D</item>
+    <item name="android:colorControlNormal">#C8C3C6</item>
+    <item name="android:colorControlActivated">#FFC09D</item>
+    <item name="android:colorButtonNormal">#56362A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C8C3C6</item>
+    <item name="android:colorBackgroundFloating">#3F241C</item>
+    <item name="android:windowBackground">#2B1611</item>
+    <item name="android:colorBackground">#2B1611</item>
+    <item name="android:statusBarColor">#2B1611</item>
+    <item name="android:navigationBarColor">#2B1611</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_copper_forge</item>
+  </style>
+  <style name="HAQtDialog_copper_forge" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFC09D</item>
+    <item name="android:colorControlNormal">#C8C3C6</item>
+    <item name="android:colorControlActivated">#FFC09D</item>
+    <item name="android:colorButtonNormal">#56362A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C8C3C6</item>
+    <item name="android:colorBackgroundFloating">#3F241C</item>
+    <item name="android:colorBackground">#3F241C</item>
+  </style>
+  <style name="HAQtTheme_titanium" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#CBD9E6</item>
+    <item name="android:colorControlNormal">#C3C4C9</item>
+    <item name="android:colorControlActivated">#CBD9E6</item>
+    <item name="android:colorButtonNormal">#34414E</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C4C9</item>
+    <item name="android:colorBackgroundFloating">#232C35</item>
+    <item name="android:windowBackground">#15191F</item>
+    <item name="android:colorBackground">#15191F</item>
+    <item name="android:statusBarColor">#15191F</item>
+    <item name="android:navigationBarColor">#15191F</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_titanium</item>
+  </style>
+  <style name="HAQtDialog_titanium" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#CBD9E6</item>
+    <item name="android:colorControlNormal">#C3C4C9</item>
+    <item name="android:colorControlActivated">#CBD9E6</item>
+    <item name="android:colorButtonNormal">#34414E</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C4C9</item>
+    <item name="android:colorBackgroundFloating">#232C35</item>
+    <item name="android:colorBackground">#232C35</item>
+  </style>
+  <style name="HAQtTheme_brass_workshop" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFE19A</item>
+    <item name="android:colorControlNormal">#C7C6C6</item>
+    <item name="android:colorControlActivated">#FFE19A</item>
+    <item name="android:colorButtonNormal">#51452A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C7C6C6</item>
+    <item name="android:colorBackgroundFloating">#3E341D</item>
+    <item name="android:windowBackground">#292412</item>
+    <item name="android:colorBackground">#292412</item>
+    <item name="android:statusBarColor">#292412</item>
+    <item name="android:navigationBarColor">#292412</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_brass_workshop</item>
+  </style>
+  <style name="HAQtDialog_brass_workshop" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFE19A</item>
+    <item name="android:colorControlNormal">#C7C6C6</item>
+    <item name="android:colorControlActivated">#FFE19A</item>
+    <item name="android:colorButtonNormal">#51452A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C7C6C6</item>
+    <item name="android:colorBackgroundFloating">#3E341D</item>
+    <item name="android:colorBackground">#3E341D</item>
+  </style>
+  <style name="HAQtTheme_chrome_alloy" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#354E68</item>
+    <item name="android:colorControlNormal">#454D5C</item>
+    <item name="android:colorControlActivated">#354E68</item>
+    <item name="android:colorButtonNormal">#CFD6DF</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#454D5C</item>
+    <item name="android:colorBackgroundFloating">#F8FAFD</item>
+    <item name="android:windowBackground">#E5E9EF</item>
+    <item name="android:colorBackground">#E5E9EF</item>
+    <item name="android:statusBarColor">#E5E9EF</item>
+    <item name="android:navigationBarColor">#E5E9EF</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_chrome_alloy</item>
+  </style>
+  <style name="HAQtDialog_chrome_alloy" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#354E68</item>
+    <item name="android:colorControlNormal">#454D5C</item>
+    <item name="android:colorControlActivated">#354E68</item>
+    <item name="android:colorButtonNormal">#CFD6DF</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#454D5C</item>
+    <item name="android:colorBackgroundFloating">#F8FAFD</item>
+    <item name="android:colorBackground">#F8FAFD</item>
+  </style>
+  <style name="HAQtTheme_carbon_fiber" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#EEEFF1</item>
+    <item name="android:colorControlNormal">#C2C2C7</item>
+    <item name="android:colorControlActivated">#EEEFF1</item>
+    <item name="android:colorButtonNormal">#31343A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C2C7</item>
+    <item name="android:colorBackgroundFloating">#202124</item>
+    <item name="android:windowBackground">#111214</item>
+    <item name="android:colorBackground">#111214</item>
+    <item name="android:statusBarColor">#111214</item>
+    <item name="android:navigationBarColor">#111214</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_carbon_fiber</item>
+  </style>
+  <style name="HAQtDialog_carbon_fiber" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#EEEFF1</item>
+    <item name="android:colorControlNormal">#C2C2C7</item>
+    <item name="android:colorControlActivated">#EEEFF1</item>
+    <item name="android:colorButtonNormal">#31343A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C2C7</item>
+    <item name="android:colorBackgroundFloating">#202124</item>
+    <item name="android:colorBackground">#202124</item>
+  </style>
+  <style name="HAQtTheme_porcelain_blue" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#244F8A</item>
+    <item name="android:colorControlNormal">#454E5F</item>
+    <item name="android:colorControlActivated">#244F8A</item>
+    <item name="android:colorButtonNormal">#CEDDF1</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#454E5F</item>
+    <item name="android:colorBackgroundFloating">#F5F9FF</item>
+    <item name="android:windowBackground">#E3EEFB</item>
+    <item name="android:colorBackground">#E3EEFB</item>
+    <item name="android:statusBarColor">#E3EEFB</item>
+    <item name="android:navigationBarColor">#E3EEFB</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_porcelain_blue</item>
+  </style>
+  <style name="HAQtDialog_porcelain_blue" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#244F8A</item>
+    <item name="android:colorControlNormal">#454E5F</item>
+    <item name="android:colorControlActivated">#244F8A</item>
+    <item name="android:colorButtonNormal">#CEDDF1</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#454E5F</item>
+    <item name="android:colorBackgroundFloating">#F5F9FF</item>
+    <item name="android:colorBackground">#F5F9FF</item>
+  </style>
+  <style name="HAQtTheme_rose_quartz" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#8A3656</item>
+    <item name="android:colorControlNormal">#494D5B</item>
+    <item name="android:colorControlActivated">#8A3656</item>
+    <item name="android:colorButtonNormal">#EED1D8</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#494D5B</item>
+    <item name="android:colorBackgroundFloating">#FFF5F8</item>
+    <item name="android:windowBackground">#F8E7E9</item>
+    <item name="android:colorBackground">#F8E7E9</item>
+    <item name="android:statusBarColor">#F8E7E9</item>
+    <item name="android:navigationBarColor">#F8E7E9</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_rose_quartz</item>
+  </style>
+  <style name="HAQtDialog_rose_quartz" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#8A3656</item>
+    <item name="android:colorControlNormal">#494D5B</item>
+    <item name="android:colorControlActivated">#8A3656</item>
+    <item name="android:colorButtonNormal">#EED1D8</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#494D5B</item>
+    <item name="android:colorBackgroundFloating">#FFF5F8</item>
+    <item name="android:colorBackground">#FFF5F8</item>
+  </style>
+  <style name="HAQtTheme_jade_stone" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#235E46</item>
+    <item name="android:colorControlNormal">#444F5A</item>
+    <item name="android:colorControlActivated">#235E46</item>
+    <item name="android:colorButtonNormal">#C8E2D0</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#444F5A</item>
+    <item name="android:colorBackgroundFloating">#F3FFF6</item>
+    <item name="android:windowBackground">#DFF0E5</item>
+    <item name="android:colorBackground">#DFF0E5</item>
+    <item name="android:statusBarColor">#DFF0E5</item>
+    <item name="android:navigationBarColor">#DFF0E5</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_jade_stone</item>
+  </style>
+  <style name="HAQtDialog_jade_stone" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#235E46</item>
+    <item name="android:colorControlNormal">#444F5A</item>
+    <item name="android:colorControlActivated">#235E46</item>
+    <item name="android:colorButtonNormal">#C8E2D0</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#444F5A</item>
+    <item name="android:colorBackgroundFloating">#F3FFF6</item>
+    <item name="android:colorBackground">#F3FFF6</item>
+  </style>
+  <style name="HAQtTheme_vampire_lounge" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FF8496</item>
+    <item name="android:colorControlNormal">#C5C1C6</item>
+    <item name="android:colorControlActivated">#FF8496</item>
+    <item name="android:colorButtonNormal">#452031</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C1C6</item>
+    <item name="android:colorBackgroundFloating">#30131E</item>
+    <item name="android:windowBackground">#1D0A13</item>
+    <item name="android:colorBackground">#1D0A13</item>
+    <item name="android:statusBarColor">#1D0A13</item>
+    <item name="android:navigationBarColor">#1D0A13</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_vampire_lounge</item>
+  </style>
+  <style name="HAQtDialog_vampire_lounge" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FF8496</item>
+    <item name="android:colorControlNormal">#C5C1C6</item>
+    <item name="android:colorControlActivated">#FF8496</item>
+    <item name="android:colorButtonNormal">#452031</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C1C6</item>
+    <item name="android:colorBackgroundFloating">#30131E</item>
+    <item name="android:colorBackground">#30131E</item>
+  </style>
+  <style name="HAQtTheme_midnight_espresso" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#EDBD91</item>
+    <item name="android:colorControlNormal">#C4C2C6</item>
+    <item name="android:colorControlActivated">#EDBD91</item>
+    <item name="android:colorButtonNormal">#44342B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C4C2C6</item>
+    <item name="android:colorBackgroundFloating">#2E211A</item>
+    <item name="android:windowBackground">#1C130F</item>
+    <item name="android:colorBackground">#1C130F</item>
+    <item name="android:statusBarColor">#1C130F</item>
+    <item name="android:navigationBarColor">#1C130F</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_midnight_espresso</item>
+  </style>
+  <style name="HAQtDialog_midnight_espresso" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#EDBD91</item>
+    <item name="android:colorControlNormal">#C4C2C6</item>
+    <item name="android:colorControlActivated">#EDBD91</item>
+    <item name="android:colorButtonNormal">#44342B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C4C2C6</item>
+    <item name="android:colorBackgroundFloating">#2E211A</item>
+    <item name="android:colorBackground">#2E211A</item>
+  </style>
+  <style name="HAQtTheme_velvet_jazz" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#E1D4AB</item>
+    <item name="android:colorControlNormal">#C3C6CA</item>
+    <item name="android:colorControlActivated">#E1D4AB</item>
+    <item name="android:colorButtonNormal">#344B4D</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C6CA</item>
+    <item name="android:colorBackgroundFloating">#243537</item>
+    <item name="android:windowBackground">#172222</item>
+    <item name="android:colorBackground">#172222</item>
+    <item name="android:statusBarColor">#172222</item>
+    <item name="android:navigationBarColor">#172222</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_velvet_jazz</item>
+  </style>
+  <style name="HAQtDialog_velvet_jazz" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#E1D4AB</item>
+    <item name="android:colorControlNormal">#C3C6CA</item>
+    <item name="android:colorControlActivated">#E1D4AB</item>
+    <item name="android:colorButtonNormal">#344B4D</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C6CA</item>
+    <item name="android:colorBackgroundFloating">#243537</item>
+    <item name="android:colorBackground">#243537</item>
+  </style>
+  <style name="HAQtTheme_indigo_club" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#BDACFF</item>
+    <item name="android:colorControlNormal">#C3C3CC</item>
+    <item name="android:colorControlActivated">#BDACFF</item>
+    <item name="android:colorButtonNormal">#3D3556</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C3CC</item>
+    <item name="android:colorBackgroundFloating">#282341</item>
+    <item name="android:windowBackground">#17152E</item>
+    <item name="android:colorBackground">#17152E</item>
+    <item name="android:statusBarColor">#17152E</item>
+    <item name="android:navigationBarColor">#17152E</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_indigo_club</item>
+  </style>
+  <style name="HAQtDialog_indigo_club" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#BDACFF</item>
+    <item name="android:colorControlNormal">#C3C3CC</item>
+    <item name="android:colorControlActivated">#BDACFF</item>
+    <item name="android:colorButtonNormal">#3D3556</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C3CC</item>
+    <item name="android:colorBackgroundFloating">#282341</item>
+    <item name="android:colorBackground">#282341</item>
+  </style>
+  <style name="HAQtTheme_black_orchid" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#EFB0F4</item>
+    <item name="android:colorControlNormal">#C3C2C8</item>
+    <item name="android:colorControlActivated">#EFB0F4</item>
+    <item name="android:colorButtonNormal">#3D2A46</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C2C8</item>
+    <item name="android:colorBackgroundFloating">#281B30</item>
+    <item name="android:windowBackground">#150F1B</item>
+    <item name="android:colorBackground">#150F1B</item>
+    <item name="android:statusBarColor">#150F1B</item>
+    <item name="android:navigationBarColor">#150F1B</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_black_orchid</item>
+  </style>
+  <style name="HAQtDialog_black_orchid" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#EFB0F4</item>
+    <item name="android:colorControlNormal">#C3C2C8</item>
+    <item name="android:colorControlActivated">#EFB0F4</item>
+    <item name="android:colorButtonNormal">#3D2A46</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C2C8</item>
+    <item name="android:colorBackgroundFloating">#281B30</item>
+    <item name="android:colorBackground">#281B30</item>
+  </style>
+  <style name="HAQtTheme_bourbon_oak" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFC890</item>
+    <item name="android:colorControlNormal">#C5C3C5</item>
+    <item name="android:colorControlActivated">#FFC890</item>
+    <item name="android:colorButtonNormal">#50372A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C3C5</item>
+    <item name="android:colorBackgroundFloating">#352419</item>
+    <item name="android:windowBackground">#20160E</item>
+    <item name="android:colorBackground">#20160E</item>
+    <item name="android:statusBarColor">#20160E</item>
+    <item name="android:navigationBarColor">#20160E</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_bourbon_oak</item>
+  </style>
+  <style name="HAQtDialog_bourbon_oak" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFC890</item>
+    <item name="android:colorControlNormal">#C5C3C5</item>
+    <item name="android:colorControlActivated">#FFC890</item>
+    <item name="android:colorButtonNormal">#50372A</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C3C5</item>
+    <item name="android:colorBackgroundFloating">#352419</item>
+    <item name="android:colorBackground">#352419</item>
+  </style>
+  <style name="HAQtTheme_moonlit_wine" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#EEA7CC</item>
+    <item name="android:colorControlNormal">#C6C2C9</item>
+    <item name="android:colorControlActivated">#EEA7CC</item>
+    <item name="android:colorButtonNormal">#512C43</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C2C9</item>
+    <item name="android:colorBackgroundFloating">#3A1F31</item>
+    <item name="android:windowBackground">#24101D</item>
+    <item name="android:colorBackground">#24101D</item>
+    <item name="android:statusBarColor">#24101D</item>
+    <item name="android:navigationBarColor">#24101D</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_moonlit_wine</item>
+  </style>
+  <style name="HAQtDialog_moonlit_wine" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#EEA7CC</item>
+    <item name="android:colorControlNormal">#C6C2C9</item>
+    <item name="android:colorControlActivated">#EEA7CC</item>
+    <item name="android:colorButtonNormal">#512C43</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C6C2C9</item>
+    <item name="android:colorBackgroundFloating">#3A1F31</item>
+    <item name="android:colorBackground">#3A1F31</item>
+  </style>
+  <style name="HAQtTheme_after_hours" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#A8E1F2</item>
+    <item name="android:colorControlNormal">#C2C5CB</item>
+    <item name="android:colorControlActivated">#A8E1F2</item>
+    <item name="android:colorButtonNormal">#2A4352</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C5CB</item>
+    <item name="android:colorBackgroundFloating">#1B2F3C</item>
+    <item name="android:windowBackground">#101D29</item>
+    <item name="android:colorBackground">#101D29</item>
+    <item name="android:statusBarColor">#101D29</item>
+    <item name="android:navigationBarColor">#101D29</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_after_hours</item>
+  </style>
+  <style name="HAQtDialog_after_hours" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#A8E1F2</item>
+    <item name="android:colorControlNormal">#C2C5CB</item>
+    <item name="android:colorControlActivated">#A8E1F2</item>
+    <item name="android:colorButtonNormal">#2A4352</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C2C5CB</item>
+    <item name="android:colorBackgroundFloating">#1B2F3C</item>
+    <item name="android:colorBackground">#1B2F3C</item>
+  </style>
+  <style name="HAQtTheme_cloud_white" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#2457A2</item>
+    <item name="android:colorControlNormal">#484F5F</item>
+    <item name="android:colorControlActivated">#2457A2</item>
+    <item name="android:colorButtonNormal">#DFE8F4</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484F5F</item>
+    <item name="android:colorBackgroundFloating">#FFFFFF</item>
+    <item name="android:windowBackground">#F0F4FA</item>
+    <item name="android:colorBackground">#F0F4FA</item>
+    <item name="android:statusBarColor">#F0F4FA</item>
+    <item name="android:navigationBarColor">#F0F4FA</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_cloud_white</item>
+  </style>
+  <style name="HAQtDialog_cloud_white" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#2457A2</item>
+    <item name="android:colorControlNormal">#484F5F</item>
+    <item name="android:colorControlActivated">#2457A2</item>
+    <item name="android:colorButtonNormal">#DFE8F4</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484F5F</item>
+    <item name="android:colorBackgroundFloating">#FFFFFF</item>
+    <item name="android:colorBackground">#FFFFFF</item>
+  </style>
+  <style name="HAQtTheme_vanilla_cream" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#75521A</item>
+    <item name="android:colorControlNormal">#4A4F58</item>
+    <item name="android:colorControlActivated">#75521A</item>
+    <item name="android:colorButtonNormal">#EFE1C2</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4A4F58</item>
+    <item name="android:colorBackgroundFloating">#FFFBF1</item>
+    <item name="android:windowBackground">#F9F1DA</item>
+    <item name="android:colorBackground">#F9F1DA</item>
+    <item name="android:statusBarColor">#F9F1DA</item>
+    <item name="android:navigationBarColor">#F9F1DA</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_vanilla_cream</item>
+  </style>
+  <style name="HAQtDialog_vanilla_cream" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#75521A</item>
+    <item name="android:colorControlNormal">#4A4F58</item>
+    <item name="android:colorControlActivated">#75521A</item>
+    <item name="android:colorButtonNormal">#EFE1C2</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4A4F58</item>
+    <item name="android:colorBackgroundFloating">#FFFBF1</item>
+    <item name="android:colorBackground">#FFFBF1</item>
+  </style>
+  <style name="HAQtTheme_cherry_blossom" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#973659</item>
+    <item name="android:colorControlNormal">#4B4F5D</item>
+    <item name="android:colorControlActivated">#973659</item>
+    <item name="android:colorButtonNormal">#F1DCE3</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4B4F5D</item>
+    <item name="android:colorBackgroundFloating">#FFFBFC</item>
+    <item name="android:windowBackground">#FFF0F3</item>
+    <item name="android:colorBackground">#FFF0F3</item>
+    <item name="android:statusBarColor">#FFF0F3</item>
+    <item name="android:navigationBarColor">#FFF0F3</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_cherry_blossom</item>
+  </style>
+  <style name="HAQtDialog_cherry_blossom" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#973659</item>
+    <item name="android:colorControlNormal">#4B4F5D</item>
+    <item name="android:colorControlActivated">#973659</item>
+    <item name="android:colorButtonNormal">#F1DCE3</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4B4F5D</item>
+    <item name="android:colorBackgroundFloating">#FFFBFC</item>
+    <item name="android:colorBackground">#FFFBFC</item>
+  </style>
+  <style name="HAQtTheme_mint_sorbet" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#24664F</item>
+    <item name="android:colorControlNormal">#46515D</item>
+    <item name="android:colorControlActivated">#24664F</item>
+    <item name="android:colorButtonNormal">#CDEEE2</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#46515D</item>
+    <item name="android:colorBackgroundFloating">#F8FFFC</item>
+    <item name="android:windowBackground">#E8F9F2</item>
+    <item name="android:colorBackground">#E8F9F2</item>
+    <item name="android:statusBarColor">#E8F9F2</item>
+    <item name="android:navigationBarColor">#E8F9F2</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_mint_sorbet</item>
+  </style>
+  <style name="HAQtDialog_mint_sorbet" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#24664F</item>
+    <item name="android:colorControlNormal">#46515D</item>
+    <item name="android:colorControlActivated">#24664F</item>
+    <item name="android:colorButtonNormal">#CDEEE2</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#46515D</item>
+    <item name="android:colorBackgroundFloating">#F8FFFC</item>
+    <item name="android:colorBackground">#F8FFFC</item>
+  </style>
+  <style name="HAQtTheme_ocean_breeze" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#145C77</item>
+    <item name="android:colorControlNormal">#46505F</item>
+    <item name="android:colorControlActivated">#145C77</item>
+    <item name="android:colorButtonNormal">#CBE9F1</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#46505F</item>
+    <item name="android:colorBackgroundFloating">#F4FCFF</item>
+    <item name="android:windowBackground">#E7F7FB</item>
+    <item name="android:colorBackground">#E7F7FB</item>
+    <item name="android:statusBarColor">#E7F7FB</item>
+    <item name="android:navigationBarColor">#E7F7FB</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_ocean_breeze</item>
+  </style>
+  <style name="HAQtDialog_ocean_breeze" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#145C77</item>
+    <item name="android:colorControlNormal">#46505F</item>
+    <item name="android:colorControlActivated">#145C77</item>
+    <item name="android:colorButtonNormal">#CBE9F1</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#46505F</item>
+    <item name="android:colorBackgroundFloating">#F4FCFF</item>
+    <item name="android:colorBackground">#F4FCFF</item>
+  </style>
+  <style name="HAQtTheme_peach_fizz" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#914221</item>
+    <item name="android:colorControlNormal">#4B4F59</item>
+    <item name="android:colorControlActivated">#914221</item>
+    <item name="android:colorButtonNormal">#F2DDC4</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4B4F59</item>
+    <item name="android:colorBackgroundFloating">#FFF8EE</item>
+    <item name="android:windowBackground">#FFF0DF</item>
+    <item name="android:colorBackground">#FFF0DF</item>
+    <item name="android:statusBarColor">#FFF0DF</item>
+    <item name="android:navigationBarColor">#FFF0DF</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_peach_fizz</item>
+  </style>
+  <style name="HAQtDialog_peach_fizz" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#914221</item>
+    <item name="android:colorControlNormal">#4B4F59</item>
+    <item name="android:colorControlActivated">#914221</item>
+    <item name="android:colorButtonNormal">#F2DDC4</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4B4F59</item>
+    <item name="android:colorBackgroundFloating">#FFF8EE</item>
+    <item name="android:colorBackground">#FFF8EE</item>
+  </style>
+  <style name="HAQtTheme_lavender_pop" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#633BA2</item>
+    <item name="android:colorControlNormal">#484E60</item>
+    <item name="android:colorControlActivated">#633BA2</item>
+    <item name="android:colorButtonNormal">#E5D9FC</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484E60</item>
+    <item name="android:colorBackgroundFloating">#FDFBFF</item>
+    <item name="android:windowBackground">#F2EDFF</item>
+    <item name="android:colorBackground">#F2EDFF</item>
+    <item name="android:statusBarColor">#F2EDFF</item>
+    <item name="android:navigationBarColor">#F2EDFF</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_lavender_pop</item>
+  </style>
+  <style name="HAQtDialog_lavender_pop" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#633BA2</item>
+    <item name="android:colorControlNormal">#484E60</item>
+    <item name="android:colorControlActivated">#633BA2</item>
+    <item name="android:colorButtonNormal">#E5D9FC</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484E60</item>
+    <item name="android:colorBackgroundFloating">#FDFBFF</item>
+    <item name="android:colorBackground">#FDFBFF</item>
+  </style>
+  <style name="HAQtTheme_newsprint" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#293A49</item>
+    <item name="android:colorControlNormal">#484E5B</item>
+    <item name="android:colorControlActivated">#293A49</item>
+    <item name="android:colorButtonNormal">#E0DDD4</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484E5B</item>
+    <item name="android:colorBackgroundFloating">#FFFDF8</item>
+    <item name="android:windowBackground">#F0EEE9</item>
+    <item name="android:colorBackground">#F0EEE9</item>
+    <item name="android:statusBarColor">#F0EEE9</item>
+    <item name="android:navigationBarColor">#F0EEE9</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_newsprint</item>
+  </style>
+  <style name="HAQtDialog_newsprint" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#293A49</item>
+    <item name="android:colorControlNormal">#484E5B</item>
+    <item name="android:colorControlActivated">#293A49</item>
+    <item name="android:colorButtonNormal">#E0DDD4</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#484E5B</item>
+    <item name="android:colorBackgroundFloating">#FFFDF8</item>
+    <item name="android:colorBackground">#FFFDF8</item>
+  </style>
+  <style name="HAQtTheme_oled_midnight" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFFFFF</item>
+    <item name="android:colorControlNormal">#BEBEC2</item>
+    <item name="android:colorControlActivated">#FFFFFF</item>
+    <item name="android:colorButtonNormal">#161616</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#BEBEC2</item>
+    <item name="android:colorBackgroundFloating">#080808</item>
+    <item name="android:windowBackground">#000000</item>
+    <item name="android:colorBackground">#000000</item>
+    <item name="android:statusBarColor">#000000</item>
+    <item name="android:navigationBarColor">#000000</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_oled_midnight</item>
+  </style>
+  <style name="HAQtDialog_oled_midnight" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFFFFF</item>
+    <item name="android:colorControlNormal">#BEBEC2</item>
+    <item name="android:colorControlActivated">#FFFFFF</item>
+    <item name="android:colorButtonNormal">#161616</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#BEBEC2</item>
+    <item name="android:colorBackgroundFloating">#080808</item>
+    <item name="android:colorBackground">#080808</item>
+  </style>
+  <style name="HAQtTheme_yellow_on_black" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFE600</item>
+    <item name="android:colorControlNormal">#BEBEC2</item>
+    <item name="android:colorControlActivated">#FFE600</item>
+    <item name="android:colorButtonNormal">#202020</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#BEBEC2</item>
+    <item name="android:colorBackgroundFloating">#101010</item>
+    <item name="android:windowBackground">#000000</item>
+    <item name="android:colorBackground">#000000</item>
+    <item name="android:statusBarColor">#000000</item>
+    <item name="android:navigationBarColor">#000000</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_yellow_on_black</item>
+  </style>
+  <style name="HAQtDialog_yellow_on_black" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFE600</item>
+    <item name="android:colorControlNormal">#BEBEC2</item>
+    <item name="android:colorControlActivated">#FFE600</item>
+    <item name="android:colorButtonNormal">#202020</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#BEBEC2</item>
+    <item name="android:colorBackgroundFloating">#101010</item>
+    <item name="android:colorBackground">#101010</item>
+  </style>
+  <style name="HAQtTheme_white_on_black" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFFFFF</item>
+    <item name="android:colorControlNormal">#BEBEC2</item>
+    <item name="android:colorControlActivated">#FFFFFF</item>
+    <item name="android:colorButtonNormal">#1B1B1B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#BEBEC2</item>
+    <item name="android:colorBackgroundFloating">#0C0C0C</item>
+    <item name="android:windowBackground">#000000</item>
+    <item name="android:colorBackground">#000000</item>
+    <item name="android:statusBarColor">#000000</item>
+    <item name="android:navigationBarColor">#000000</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_white_on_black</item>
+  </style>
+  <style name="HAQtDialog_white_on_black" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFFFFF</item>
+    <item name="android:colorControlNormal">#BEBEC2</item>
+    <item name="android:colorControlActivated">#FFFFFF</item>
+    <item name="android:colorButtonNormal">#1B1B1B</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#BEBEC2</item>
+    <item name="android:colorBackgroundFloating">#0C0C0C</item>
+    <item name="android:colorBackground">#0C0C0C</item>
+  </style>
+  <style name="HAQtTheme_black_on_white" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#000000</item>
+    <item name="android:colorControlNormal">#4B5260</item>
+    <item name="android:colorControlActivated">#000000</item>
+    <item name="android:colorButtonNormal">#E8E8E8</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4B5260</item>
+    <item name="android:colorBackgroundFloating">#FFFFFF</item>
+    <item name="android:windowBackground">#FFFFFF</item>
+    <item name="android:colorBackground">#FFFFFF</item>
+    <item name="android:statusBarColor">#FFFFFF</item>
+    <item name="android:navigationBarColor">#FFFFFF</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_black_on_white</item>
+  </style>
+  <style name="HAQtDialog_black_on_white" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#000000</item>
+    <item name="android:colorControlNormal">#4B5260</item>
+    <item name="android:colorControlActivated">#000000</item>
+    <item name="android:colorButtonNormal">#E8E8E8</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4B5260</item>
+    <item name="android:colorBackgroundFloating">#FFFFFF</item>
+    <item name="android:colorBackground">#FFFFFF</item>
+  </style>
+  <style name="HAQtTheme_accessible_azure" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#C9EFFF</item>
+    <item name="android:colorControlNormal">#C0C2CB</item>
+    <item name="android:colorControlActivated">#C9EFFF</item>
+    <item name="android:colorButtonNormal">#22394E</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C2CB</item>
+    <item name="android:colorBackgroundFloating">#10243A</item>
+    <item name="android:windowBackground">#081326</item>
+    <item name="android:colorBackground">#081326</item>
+    <item name="android:statusBarColor">#081326</item>
+    <item name="android:navigationBarColor">#081326</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_accessible_azure</item>
+  </style>
+  <style name="HAQtDialog_accessible_azure" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#C9EFFF</item>
+    <item name="android:colorControlNormal">#C0C2CB</item>
+    <item name="android:colorControlActivated">#C9EFFF</item>
+    <item name="android:colorButtonNormal">#22394E</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C0C2CB</item>
+    <item name="android:colorBackgroundFloating">#10243A</item>
+    <item name="android:colorBackground">#10243A</item>
+  </style>
+  <style name="HAQtTheme_accessible_amber" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#FFE87A</item>
+    <item name="android:colorControlNormal">#C3C2C4</item>
+    <item name="android:colorControlActivated">#FFE87A</item>
+    <item name="android:colorButtonNormal">#3A2C14</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C2C4</item>
+    <item name="android:colorBackgroundFloating">#261C0A</item>
+    <item name="android:windowBackground">#161007</item>
+    <item name="android:colorBackground">#161007</item>
+    <item name="android:statusBarColor">#161007</item>
+    <item name="android:navigationBarColor">#161007</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_accessible_amber</item>
+  </style>
+  <style name="HAQtDialog_accessible_amber" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFE87A</item>
+    <item name="android:colorControlNormal">#C3C2C4</item>
+    <item name="android:colorControlActivated">#FFE87A</item>
+    <item name="android:colorButtonNormal">#3A2C14</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C3C2C4</item>
+    <item name="android:colorBackgroundFloating">#261C0A</item>
+    <item name="android:colorBackground">#261C0A</item>
+  </style>
+  <style name="HAQtTheme_accessible_plum" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#F4C6FF</item>
+    <item name="android:colorControlNormal">#C5C2CB</item>
+    <item name="android:colorControlActivated">#F4C6FF</item>
+    <item name="android:colorButtonNormal">#483452</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C2CB</item>
+    <item name="android:colorBackgroundFloating">#30213D</item>
+    <item name="android:windowBackground">#1D1028</item>
+    <item name="android:colorBackground">#1D1028</item>
+    <item name="android:statusBarColor">#1D1028</item>
+    <item name="android:navigationBarColor">#1D1028</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_accessible_plum</item>
+  </style>
+  <style name="HAQtDialog_accessible_plum" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#F4C6FF</item>
+    <item name="android:colorControlNormal">#C5C2CB</item>
+    <item name="android:colorControlActivated">#F4C6FF</item>
+    <item name="android:colorButtonNormal">#483452</item>
+    <item name="android:colorForeground">#F4F4F9</item>
+    <item name="android:textColorPrimary">#F4F4F9</item>
+    <item name="android:textColorSecondary">#C5C2CB</item>
+    <item name="android:colorBackgroundFloating">#30213D</item>
+    <item name="android:colorBackground">#30213D</item>
+  </style>
+  <style name="HAQtTheme_accessible_day" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#163D91</item>
+    <item name="android:colorControlNormal">#4B5260</item>
+    <item name="android:colorControlActivated">#163D91</item>
+    <item name="android:colorButtonNormal">#E9E9E9</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4B5260</item>
+    <item name="android:colorBackgroundFloating">#F8F8F8</item>
+    <item name="android:windowBackground">#FFFFFF</item>
+    <item name="android:colorBackground">#FFFFFF</item>
+    <item name="android:statusBarColor">#FFFFFF</item>
+    <item name="android:navigationBarColor">#FFFFFF</item>
+    <item name="android:alertDialogTheme">@style/HAQtDialog_accessible_day</item>
+  </style>
+  <style name="HAQtDialog_accessible_day" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#163D91</item>
+    <item name="android:colorControlNormal">#4B5260</item>
+    <item name="android:colorControlActivated">#163D91</item>
+    <item name="android:colorButtonNormal">#E9E9E9</item>
+    <item name="android:colorForeground">#182133</item>
+    <item name="android:textColorPrimary">#182133</item>
+    <item name="android:textColorSecondary">#4B5260</item>
+    <item name="android:colorBackgroundFloating">#F8F8F8</item>
+    <item name="android:colorBackground">#F8F8F8</item>
+  </style>
+</resources>

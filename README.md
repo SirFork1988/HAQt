@@ -153,8 +153,9 @@ pointer, or alter monitor configuration.
 | Music Assistant (optional) | Adds a music station within the same application without requiring a second browser process. |
 
 HAQt follows the Home Assistant view or server-default palette when the API exposes supported theme tokens, falling back to your desktop’s own palette. Use **Tools & appearance →
-Appearance** to select system, light, dark, an available Home Assistant theme,
-or import your own JSON palette. Home Assistant theme availability depends on
+Appearance** to select the system, light, dark, warm, an available Home Assistant theme,
+**72** grouped and searchable native presets with a preview, or import your own JSON palette.
+Preset selections persist by stable ID; HAMC retains its independent appearance. Home Assistant theme availability depends on
 the server API; literal supported theme tokens are mapped to the native
 interface. Both stations use the same palette. Changes are local to HAQt and
 do not modify your server or execute dashboard CSS.
@@ -283,8 +284,8 @@ rather than embedding a web browser or porting platform-specific desktop widget
 binaries. The Android runtime includes separate Home Assistant and optional
 Music Assistant connections, native device and player controls, responsive
 navigation, and the portable color, typography scale and radius from the exported
-desktop theme, with system/light/dark/warm-color appearance alternatives. Both
-mobile stations share the imported palette.
+desktop theme, with system/light/dark/warm-color appearance alternatives and **72** shared, categorized native presets (including 18 light palettes and dedicated high-contrast options). Both
+mobile stations share the selected palette.
 
 ### From desktop to a personal APK
 
@@ -474,7 +475,7 @@ and Qt are their respective projects. Primary documentation:
 
 Light cards now start as compact rows showing the name, current power, brightness when reported, and a color swatch. Tap the fixture name to expand a single set of capability-aware native controls. Color-capable lights have a touch color wheel, accessible hue and saturation sliders, color presets and a preview; temperature-capable lights have a warm-to-cool range and presets. Brightness and supported transition time have labeled sliders and one-step adjustment buttons. Controls send a deliberate Apply request, not a flood of commands while dragging. Supported devices also expose their reported native effects. Non-color, unavailable, and unsupported controls stay restricted. Refreshes preserve the expanded draft and update compact state readbacks.
 
-The same imported palette and geometry apply across Home Assistant and the optional Music Assistant station. Choose ordinary rounded cards or a segmented native console style with an accent rail, contrasting title strips, and responsive station buttons. The portable appearance accepts `layout_style` (`standard` or `segmented`) and `secondary` (literal hex color), in addition to primary/accent, background, text, border, font and radius. The desktop's theme importer recognizes optional `haqt-layout-style` and `haqt-secondary-color` theme keys. The converter does not execute arbitrary custom-card JS or CSS, and exact pixel parity with unsupported web components is not promised.
+The same imported palette and geometry apply across Home Assistant and the optional Music Assistant station. The mobile **Appearance** menu includes color-swatch previews; choose a preset or retain the imported dashboard. Preferences persist across app launches. Presets are literal local colors and native geometry, not executable themes; the optional APK manifest app field `default_mobile_theme` accepts a preset ID as a starting preference without overwriting existing choices. Choose ordinary rounded cards or a segmented native console style with an accent rail, contrasting title strips, and responsive station buttons. The portable appearance accepts `layout_style` (`standard` or `segmented`) and `secondary` (literal hex color), in addition to primary/accent, background, text, border, font and radius. The desktop's theme importer recognizes optional `haqt-layout-style` and `haqt-secondary-color` theme keys. The converter does not execute arbitrary custom-card JS or CSS, and exact pixel parity with unsupported web components is not promised.
 
 For advanced installations with custom light ownership/rotation, an **explicitly reviewed** local script adapter can be supplied to the Android export. It is never inferred from untrusted dashboard source. See the Android builder documentation for its narrow typed contract. The APK must be rebuilt with the same package ID and signing key to update an installed personal build without losing its saved connection.
 
