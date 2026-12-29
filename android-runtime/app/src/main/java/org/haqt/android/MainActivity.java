@@ -55,7 +55,7 @@ public final class MainActivity extends Activity {
     private SecureStore store, musicStore;
     private volatile MusicApi musicApi;
     private final LocalPlaybackLifetime.Observer localObserver=this::observeLocalPlayback;
-    private boolean pendingLocalEnable=false;
+    private boolean pendingLocalEnable=false,autoRestoreAttempted=false;
     private static final int LOCAL_NOTIFICATION_PERMISSION=702;
     private volatile String localDeviceId=""; // confirmed canonical MA player ID
     private volatile String localProtocolId=""; // SDK identity, never used as a player target
@@ -280,6 +280,16 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();musicForeground=true;
+        // A fresh launch respects the previously granted, origin/account-scoped
+        // opt-in. Do not retry on every foreground transition or ask for
+        // notification permission automatically.
+        if(!autoRestoreAttempted&&music&&musicApi!=null){
+            autoRestoreAttempted=true;
+            if(musicStore.rememberedLocalPlayback()&&!LocalPlaybackService.restore(this,musicApi)){
+                localDeviceStatus="This Device auto reconnect pending; reconnect or disable in the player menu.";
+                if(showMusic)requestPlaybackRender();
+            }
+        }
         // Invalidate every pre-pause reply and immediately request authoritative state.
         lastMaPlayersRead=-1;startMusicTicker();
     }
@@ -1902,9 +1912,9 @@ public final class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this).setTitle("Music Assistant player")
             .setSingleChoiceItems(captions,keys.indexOf(maPlayer),(d,n)->{
-                maPlayer=keys.get(n);LocalPlaybackService.setSelected(musicApi,!localDeviceId.isEmpty()&&maPlayer.equals(localDeviceId));requirePlayerChoice=false;resumeLocalSelection=false;maActiveQueue=null;maQueue=new JSONArray();d.dismiss();changeMusicView();
+                maPlayer=keys.get(n);LocalPlaybackService.selectFromUi(this,musicApi,!localDeviceId.isEmpty()&&maPlayer.equals(localDeviceId));requirePlayerChoice=false;resumeLocalSelection=false;maActiveQueue=null;maQueue=new JSONArray();d.dismiss();changeMusicView();
             }).setNegativeButton("Cancel",null)
-            .setNeutralButton(LocalDevice.supported()?(!localDeviceWanted?"Enable Your Device for Playback":"Disable Your Device Playback"):"Local playback info",(d,n)->{
+            .setNeutralButton(LocalDevice.supported()?(localDeviceWanted?"Disable Your Device Playback":musicStore.rememberedLocalPlayback()?"Reconnect / disable phone":"Enable Your Device for Playback"):"Local playback info",(d,n)->{
                 if(LocalDevice.supported())toggleLocalDevice();else new AlertDialog.Builder(this).setTitle("This Device").setMessage("Build HAQt with the optional Sendspin SDK to enable real phone playback. This lightweight build controls remote players only.").setPositiveButton("OK",null).show();
             }).show();
     }
@@ -2100,8 +2110,16 @@ public final class MainActivity extends Activity {
     private void toggleLocalDevice() {
         if(localDeviceWanted){disableLocalDevice();changeMusicView();return;}
         if(musicApi==null||!active||!LocalDevice.supported())return;
+        if(musicStore.rememberedLocalPlayback()){
+            new AlertDialog.Builder(this).setTitle("This Device auto reconnect")
+                .setMessage("Your phone is remembered for this Music Assistant connection. Reconnect now or disable automatic connection on future launches.")
+                .setPositiveButton("Reconnect",(d,n)->requestLocalNotification())
+                .setNeutralButton("Disable",(d,n)->{disableLocalDevice();changeMusicView();})
+                .setNegativeButton("Cancel",null).show();
+            return;
+        }
         new AlertDialog.Builder(this).setTitle("Enable This Device")
-            .setMessage("Keep this phone connected to Music Assistant while HAQt is minimized. A background playback notification will stay visible, with Stop / disable to disconnect this phone. This does not start music automatically.")
+            .setMessage("Remember this phone for this Music Assistant connection and reconnect whenever you open HAQt, including after closing it. A background playback notification will stay visible. Stop / disable turns off automatic reconnect. This does not start music automatically.")
             .setNegativeButton("Cancel",null).setPositiveButton("Enable",(dialog,n)->requestLocalNotification()).show();
     }
     private void requestLocalNotification(){
@@ -2130,7 +2148,8 @@ public final class MainActivity extends Activity {
                     try{startActivity(new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception ignored){}
                 }).show();return;
         }
-        if(!LocalPlaybackService.enable(this,musicApi)){
+        boolean started=musicStore.rememberedLocalPlayback()?LocalPlaybackService.restore(this,musicApi):LocalPlaybackService.enable(this,musicApi);
+        if(!started){
             localDeviceStatus="This Device could not start background playback";
             if(showMusic)requestPassiveRender();
         }
@@ -2269,7 +2288,7 @@ public final class MainActivity extends Activity {
                     if((mappedLocal||previousLocal)&&!id.equals(verifiedLocal))continue;
                     if(LocalDeviceGate.listable(id,verifiedLocal,v.optBoolean("enabled",true),v.optBoolean("available",false),v.optBoolean("hide_in_ui",false),v.optBoolean("private",false)))result.players.put(id,v);
                 }
-                result.player=restoreLocal&&result.localReady&&result.players.containsKey(verifiedLocal)?verifiedLocal:result.players.containsKey(oldPlayer)?oldPlayer:"";
+                result.player=restoreLocal?(result.localReady&&result.players.containsKey(verifiedLocal)?verifiedLocal:""):(result.players.containsKey(oldPlayer)?oldPlayer:"");
                 if(!selectRequired&&result.player.isEmpty()) for(Map.Entry<String,JSONObject> row:result.players.entrySet())if(row.getValue().optBoolean("available",false)){result.player=row.getKey();break;}
                 if(!selectRequired&&result.player.isEmpty()&&!result.players.isEmpty())result.player=result.players.keySet().iterator().next();
                 }

@@ -25,6 +25,26 @@ final class SecureStore {
         settings=ctx.getSharedPreferences("haqt-device",Context.MODE_PRIVATE);
     }
     private String storeKey(String k) { return "ha".equals(scope)?k:"ma_"+k; }
+    // These booleans are only user preferences. The separately encrypted
+    // connection and SDK identity remain the only credentials. Changing or
+    // forgetting the connection clears the preference in the same edit.
+    private static final String LOCAL_ENABLED="ma_local_playback_enabled",LOCAL_SELECTED="ma_local_playback_selected";
+    boolean rememberedLocalPlayback(){
+        return "ma".equals(scope)&&settings.contains(storeKey("connection_ciphertext"))&&
+            settings.contains(storeKey("connection_iv"))&&settings.getBoolean(LOCAL_ENABLED,false);
+    }
+    boolean rememberedLocalSelection(){return rememberedLocalPlayback()&&settings.getBoolean(LOCAL_SELECTED,false);}
+    boolean rememberLocalPlayback(boolean selected){
+        if(!"ma".equals(scope)||!settings.contains(storeKey("connection_ciphertext"))||!settings.contains(storeKey("connection_iv")))return false;
+        return settings.edit().putBoolean(LOCAL_ENABLED,true).putBoolean(LOCAL_SELECTED,selected).commit();
+    }
+    void rememberLocalSelection(boolean selected){
+        if(rememberedLocalPlayback())settings.edit().putBoolean(LOCAL_SELECTED,selected).commit();
+    }
+    private SharedPreferences.Editor clearLocalPlayback(SharedPreferences.Editor edit){
+        return "ma".equals(scope)?edit.remove(LOCAL_ENABLED).remove(LOCAL_SELECTED):edit;
+    }
+    void clearLocalPlayback(){if("ma".equals(scope))clearLocalPlayback(settings.edit()).commit();}
     private SecretKey key(boolean create) throws Exception {
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
         if (!ks.containsAlias(alias) && create) {
@@ -42,9 +62,10 @@ final class SecureStore {
         byte[] clear=new JSONObject().put("origin",origin).put("token",token).toString().getBytes(StandardCharsets.UTF_8);
         try {
             byte[] ct=c.doFinal(clear);
-            if (!settings.edit()
+            SharedPreferences.Editor edit=settings.edit()
                 .putString(storeKey("connection_ciphertext"),Base64.encodeToString(ct,Base64.NO_WRAP))
-                .putString(storeKey("connection_iv"),Base64.encodeToString(c.getIV(),Base64.NO_WRAP)).commit())
+                .putString(storeKey("connection_iv"),Base64.encodeToString(c.getIV(),Base64.NO_WRAP));
+            if (!clearLocalPlayback(edit).commit())
                 throw new java.io.IOException("Could not save.");
         } finally { Arrays.fill(clear,(byte)0); }
     }
@@ -61,7 +82,7 @@ final class SecureStore {
         finally { Arrays.fill(clear,(byte)0); }
     }
     void forget() {
-        settings.edit().remove(storeKey("connection_ciphertext")).remove(storeKey("connection_iv")).apply();
+        clearLocalPlayback(settings.edit().remove(storeKey("connection_ciphertext")).remove(storeKey("connection_iv"))).commit();
         try { KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(alias); }
         catch(Exception ignored) {}
     }

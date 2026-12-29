@@ -395,10 +395,30 @@ public final class LocalPlaybackService extends Service {
     static void observe(MusicApi api,LocalPlaybackLifetime.Observer observer){LIFETIME.attach(api,observer);}
     static void detach(LocalPlaybackLifetime.Observer observer){LIFETIME.detach(observer);}
     static void setSelected(MusicApi api,boolean selected){LIFETIME.setSelected(api,selected);}
+    static void selectFromUi(Context context,MusicApi api,boolean selected){
+        LIFETIME.setSelected(api,selected);
+        new SecureStore(context,"ma").rememberLocalSelection(selected);
+    }
+    private static boolean canStart(Activity activity,MusicApi api){
+        return api!=null&&!activity.isFinishing()&&!activity.isDestroyed()&&notificationsAvailable(activity)&&LocalDevice.supported()&&
+            (Build.VERSION.SDK_INT<33||activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==android.content.pm.PackageManager.PERMISSION_GRANTED);
+    }
     static boolean enable(Activity activity,MusicApi api) {
-        // Called exclusively from the visible user's opt-in interaction.
-        if(activity.isFinishing()||activity.isDestroyed()||!notificationsAvailable(activity)||!LocalDevice.supported())return false;
-        if(!LIFETIME.request(api))return false;
+        // The explicit Enable button opts in once for this saved connection.
+        if(!canStart(activity,api))return false;
+        if(!new SecureStore(activity,"ma").rememberLocalPlayback(true))return false;
+        return startRequested(activity,api,true);
+    }
+    static boolean restore(Activity activity,MusicApi api){
+        // Called only by a resumed, visible Activity or an explicit reconnect.
+        // Never started by a receiver, boot, a recreated service, or a timer.
+        SecureStore store=new SecureStore(activity,"ma");
+        if(!store.rememberedLocalPlayback()||!canStart(activity,api))return false;
+        return startRequested(activity,api,store.rememberedLocalSelection());
+    }
+    private static boolean startRequested(Activity activity,MusicApi api,boolean preferLocal){
+        if(LIFETIME.authorized(api))return true; // same SDK session, no duplicate start
+        if(!LIFETIME.request(api,preferLocal))return false;
         try {
             // Explicit component plus action only; never carry a token in an Intent.
             activity.startForegroundService(new Intent(activity,LocalPlaybackService.class).setAction(ACTION_START));
@@ -411,6 +431,7 @@ public final class LocalPlaybackService extends Service {
         if(Looper.myLooper()!=Looper.getMainLooper()){
             Context app=context.getApplicationContext();MAIN.post(()->stop(app));return;
         }
+        new SecureStore(context,"ma").clearLocalPlayback();
         LIFETIME.stop("This Device disabled");
         context.stopService(new Intent(context,LocalPlaybackService.class));
     }
@@ -423,8 +444,9 @@ public final class LocalPlaybackService extends Service {
         if(ACTION_STOP.equals(action)){
             stop(this);stopSelf(startId);return START_NOT_STICKY;
         }
-        // No boot/startup receiver, durable flag, token or sticky restart. A
-        // process recreated by the OS has no request and must immediately stop.
+        // No boot/startup receiver, token in an Intent or sticky restart.
+        // The saved opt-in is acted on only by the visible Activity. A service
+        // recreated on its own has no in-memory request and must stop.
         if(!ACTION_START.equals(action)||!LIFETIME.requested()){
             stopSelf(startId);return START_NOT_STICKY;
         }

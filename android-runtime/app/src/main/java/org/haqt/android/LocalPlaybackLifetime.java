@@ -48,10 +48,11 @@ final class LocalPlaybackLifetime {
     }
     boolean requested(){return requested;}
     boolean authorized(MusicApi api){return requested&&same(sessionApi,api);}
-    boolean request(MusicApi api) {
+    boolean request(MusicApi api) {return request(api,false);}
+    boolean request(MusicApi api,boolean preferLocal) {
         if(api==null)return false;
         if(requested)return same(sessionApi,api);
-        sessionApi=api;requested=true;selectedLocal=false;protocolId="";audio=LocalDevice.AudioState.IDLE;status="Connecting This Device";generation++;transportEpoch++;
+        sessionApi=api;requested=true;selectedLocal=preferLocal;protocolId="";audio=LocalDevice.AudioState.IDLE;status="Connecting This Device";generation++;transportEpoch++;
         publish();return true;
     }
     void begin(Factory factory) {

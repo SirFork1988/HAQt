@@ -28,6 +28,12 @@ Notable changes to HAQt are recorded here. Development alphas are not stable rel
 ### Added
 - Click the Now Playing cover-art tile to open a responsive expanded player, with larger album art, live current track, seek, volume, mute, transport, supported shuffle/repeat/crossfade/autoplay and Lyrics controls. Closes back to the existing Music Assistant station without opening another server session.
 
+## Android v16 (0.1.15-alpha-local) — 2026-12-29
+
+- Remember the explicit This Device opt-in for the saved Music Assistant connection and reconnect its existing encrypted Sendspin identity when HAQt opens in the foreground. A previously selected phone is restored only after its exact local player identity is verified; selecting a remote output does not force phone selection later.
+- One final enable is required on upgrade from earlier versions, which did not persist consent. Disable Your Device Playback or Stop / disable revokes the saved preference. Replacing or forgetting the Music Assistant connection clears it. A saved preference does not grant notification permission, start the service at boot, revive an OS-killed service without opening HAQt, or issue automatic playback commands.
+- Reuse the existing service without duplicate registrations; failed automatic startup remains manually recoverable. Synthetic lifecycle tests cover first opt-in, fresh process reconnect, remote selection, explicit disable, and forgetting the connection. Real-device acceptance remains pending.
+
 ## Android v15 (0.1.14-alpha-local) — 2026-12-28
 
 - Refresh the existing Android foreground media notification after writing current track identity, title, artist, duration or playback-state changes to the same MediaSession. SystemUI can reload the current lock-screen media card on notification updates instead of retaining its original placeholder or previous track.
